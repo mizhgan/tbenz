@@ -73,7 +73,10 @@ export function useRegionSnapshot(initialRegionId) {
     loadingStations.value = true;
     errorMessage.value = '';
     try {
-      const at = new Date(atMs.value).toISOString();
+      // Live mode omits `at` so the backend rounds it to its own 60s cache
+      // bucket - an exact Date.now() here gave every 20s refresh of every
+      // open tab its own never-reused server cache entry.
+      const at = liveMode.value ? undefined : new Date(atMs.value).toISOString();
       const data = await regionsApi.snapshotAt(selectedRegionId.value, at);
       if (requestId !== snapshotRequestId) return; // a newer request has since started
       stations.value = data.stations;
