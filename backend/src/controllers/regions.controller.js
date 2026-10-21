@@ -203,11 +203,14 @@ const getRawResponse = asyncHandler(async (req, res) => {
 
 const getHistoryRange = asyncHandler(async (req, res) => {
   const regionId = parseObjectIdParam(req, 'id');
-  const [range] = await StationSnapshot.aggregate([
-    { $match: { region: regionId } },
-    { $group: { _id: null, min: { $min: '$polledAt' }, max: { $max: '$polledAt' } } },
+  // Two index-bounded lookups on {region, polledAt} instead of a $group
+  // $min/$max - that aggregate scanned every snapshot the region ever had
+  // (1.3-8s and growing, on an endpoint the map polls every ~20s).
+  const [first, last] = await Promise.all([
+    StationSnapshot.findOne({ region: regionId }, { polledAt: 1 }).sort({ polledAt: 1 }).lean(),
+    StationSnapshot.findOne({ region: regionId }, { polledAt: 1 }).sort({ polledAt: -1 }).lean(),
   ]);
-  res.json({ from: range?.min ?? null, to: range?.max ?? null });
+  res.json({ from: first?.polledAt ?? null, to: last?.polledAt ?? null });
 });
 
 // Distinct poll moments actually stored for this region within a range - a

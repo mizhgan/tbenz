@@ -1,18 +1,37 @@
+# Docker's default json-file driver never rotates - mongo's log alone grew
+# to 10.9GB over ~3 months (mostly the healthcheck's own connect/disconnect
+# lines) and filled the disk, taking the whole site down.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - mongo_data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
+      # Every check is a full mongosh connection, logged by mongod as ~5
+      # lines - 10s was ~92% of mongo's log volume for no real benefit.
+      interval: 60s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 2s
 
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *default-logging
+    # A heap-OOM crash otherwise leaves a ~2.4GB core file in /app (the
+    # container's writable layer) that nothing ever reads.
+    ulimits:
+      core: 0
     depends_on:
       mongo:
         condition: service_healthy
@@ -42,6 +61,7 @@ services:
   frontend:
     build: ./frontend
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       - backend
     # Loopback-only, not 0.0.0.0 - all public traffic now arrives via the
@@ -61,6 +81,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
+    logging: *default-logging
     command: tunnel --config /home/nonroot/.cloudflared/config.yml run
     volumes:
       - ./cloudflared:/home/nonroot/.cloudflared:ro
