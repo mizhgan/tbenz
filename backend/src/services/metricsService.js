@@ -2,6 +2,7 @@ const StationSnapshot = require('../models/StationSnapshot');
 const StationOutage = require('../models/StationOutage');
 const Station = require('../models/Station');
 const { listSources } = require('./sourceRegistry');
+const { describeSourceHealth } = require('../utils/sourceHealth');
 const { memoizeAsync } = require('../utils/cache');
 
 const DEFAULT_TZ = 'Europe/Moscow';
@@ -309,6 +310,7 @@ async function getCurrentSnapshotUncached(regionId, at) {
             key,
             status: { $ifNull: [`$${field}.status`, null] },
             fuelStatuses: { $ifNull: [`$${field}.fuelStatuses`, []] },
+            lastSeenAt: { $ifNull: [`$${field}.lastSeenAt`, null] },
           })),
           cond: { $ne: ['$$this.status', null] },
         },
@@ -321,8 +323,13 @@ async function getCurrentSnapshotUncached(regionId, at) {
     row.tbankCoreStatus = deriveCoreStatus(row.tbankFuelStatuses);
     delete row.tbankFuelStatuses;
     for (const source of row.sources) {
+      // Same stale/contributing rule the station detail and the merge use -
+      // a source that stopped delivering must not paint a green chip on the
+      // map popup, nor count towards "⚠ расходятся".
+      Object.assign(source, describeSourceHealth(source));
       source.coreStatus = deriveCoreStatus(source.fuelStatuses);
       delete source.fuelStatuses;
+      delete source.lastSeenAt;
     }
   }
   return rows;

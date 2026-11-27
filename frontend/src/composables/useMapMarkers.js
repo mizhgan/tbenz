@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { stationsApi } from '../api/regions';
 import { statusMeta, fuelTypeLabel, CORE_FUEL_TYPES, computeStatusSegments, collapseIsolatedBlips } from '../utils/fuelStatus';
 import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
+import { sourceStatus, sourceNote, isSourceActive } from '../utils/sourceHealth';
 
 // Leaflet's default autoPan padding is a bare 5px, so it pans just far
 // enough for the popup to graze the map container's own top edge - which is
@@ -63,11 +64,15 @@ function sourcesSummaryHtml(s) {
   ];
   let disagree = false;
   for (const source of sources) {
-    const meta = statusMeta(source.status);
+    // A source that stopped delivering is shown grey with its own note
+    // instead of its last (green) reading, and is excluded from the
+    // "⚠ расходятся" comparison - it has no current opinion to disagree with.
+    const meta = statusMeta(sourceStatus(source));
+    const note = sourceNote(source);
     chips.push(
-      `<span class="popup-source-chip"><span class="popup-dot" style="background:${meta.color}"></span>${escapeHtml(source.key)}</span>`
+      `<span class="popup-source-chip"${note ? ` title="${escapeHtml(note)}"` : ''}><span class="popup-dot" style="background:${meta.color}"></span>${escapeHtml(source.key)}</span>`
     );
-    if (source.coreStatus !== s.tbankCoreStatus) disagree = true;
+    if (isSourceActive(source) && source.coreStatus !== s.tbankCoreStatus) disagree = true;
   }
   return `
     <div class="popup-sources">

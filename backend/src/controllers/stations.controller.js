@@ -4,6 +4,7 @@ const Station = require('../models/Station');
 const StationSnapshot = require('../models/StationSnapshot');
 const { getStationForecast } = require('../services/forecastService');
 const { getSource } = require('../services/sourceRegistry');
+const { describeSourceHealth } = require('../utils/sourceHealth');
 const { getSingleStationMetrics } = require('../services/metricsService');
 const { parseRange, MAX_SAFE_RANGE_MS } = require('../utils/dateRange');
 
@@ -93,7 +94,9 @@ const getStation = asyncHandler(async (req, res) => {
     if (!sourceConfig) continue; // an unregistered/removed source's stale link
     const doc = await sourceConfig.model.findById(link.refId).lean();
     if (!doc) continue;
+    const health = describeSourceHealth(doc);
     sources.push({
+      ...health,
       key: sourceConfig.key,
       label: sourceConfig.label,
       id: doc._id,

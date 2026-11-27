@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import L from 'leaflet';
 import { stationsApi } from '../api/regions';
 import { statusMeta, fuelTypeLabel, formatRelativeAge, bestFuelStatus } from '../utils/fuelStatus';
+import { sourceStatus, sourceNote } from '../utils/sourceHealth';
 import { availabilityColor, formatPct, formatMinutes } from '../utils/colorScale';
 import { renderStationCard, canCopyImageToClipboard } from '../utils/stationCard';
 import { canShareFile } from '../utils/mapExport';
@@ -438,7 +439,7 @@ onBeforeUnmount(() => {
                   </th>
                   <th v-for="s in sourceDoc.sources" :key="s.key">
                     <span class="source-name">
-                      <span class="badge-dot" :style="{ background: statusMeta(s.status).color }"></span>
+                      <span class="badge-dot" :style="{ background: statusMeta(sourceStatus(s)).color }"></span>
                       {{ shortSourceLabel(s.label) }}
                     </span>
                     <div
@@ -449,7 +450,7 @@ onBeforeUnmount(() => {
                           : null
                       "
                     >
-                      {{ sourceHeaderSummary(s.status, sourceHasPerFuelTiming[s.key] ? null : sourceHeaderTransactionAt[s.key]) }}
+                      {{ sourceNote(s) || sourceHeaderSummary(s.status, sourceHasPerFuelTiming[s.key] ? null : sourceHeaderTransactionAt[s.key]) }}
                     </div>
                   </th>
                   <th>

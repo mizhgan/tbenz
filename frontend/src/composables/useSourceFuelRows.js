@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { sortFuelTypes } from '../utils/fuelStatus';
+import { isSourceActive } from '../utils/sourceHealth';
 
 // Only a fallback for a source with no genuine per-fuel data at all
 // (gdebenz, or an un-upgraded sberazs station - see resolveSourceFuelReading
@@ -64,7 +65,10 @@ export function useSourceFuelRows(stationRef) {
     return sortFuelTypes([...allTypes]).map((fuelType) => {
       const bySource = {};
       for (const s of sources) {
-        bySource[s.key] = resolveSourceFuelReading(s, fuelType);
+        // A stale/non-contributing source's cells read "—", matching what the
+        // merge itself now does with those readings - it can't keep voting in
+        // the table while being ignored in the result.
+        bySource[s.key] = isSourceActive(s) ? resolveSourceFuelReading(s, fuelType) : null;
       }
       return {
         fuelType,

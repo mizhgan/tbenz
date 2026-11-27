@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { stationsApi } from '../api/regions';
 import { stationMatchingApi, UNMATCH_CONFIRM_TEXT } from '../api/stationMatching';
 import { statusMeta, fuelTypeLabel, formatRelativeAge } from '../utils/fuelStatus';
+import { sourceStatus, sourceNote } from '../utils/sourceHealth';
 import { useSourceFuelRows } from '../composables/useSourceFuelRows';
 import { useAsyncAction } from '../composables/useAsyncAction';
 import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
@@ -204,7 +205,7 @@ function renderMap() {
     points.push([source.lat, source.lon]);
     L.circleMarker([source.lat, source.lon], {
       radius: 9,
-      color: statusMeta(source.status).color,
+      color: statusMeta(sourceStatus(source)).color,
       fillColor: '#fff',
       fillOpacity: 0.9,
       weight: 3,
@@ -339,7 +340,7 @@ onBeforeUnmount(() => {
                   </th>
                   <th v-for="s in station.sources" :key="s.key">
                     <span class="source-name">
-                      <span class="badge-dot" :style="{ background: statusMeta(s.status).color }"></span>
+                      <span class="badge-dot" :style="{ background: statusMeta(sourceStatus(s)).color }"></span>
                       {{ shortSourceLabel(s.label) }}
                     </span>
                     <div
@@ -350,7 +351,7 @@ onBeforeUnmount(() => {
                           : null
                       "
                     >
-                      {{ sourceHeaderSummary(s.status, sourceHasPerFuelTiming[s.key] ? null : sourceHeaderTransactionAt[s.key]) }}
+                      {{ sourceNote(s) || sourceHeaderSummary(s.status, sourceHasPerFuelTiming[s.key] ? null : sourceHeaderTransactionAt[s.key]) }}
                     </div>
                   </th>
                   <th>
