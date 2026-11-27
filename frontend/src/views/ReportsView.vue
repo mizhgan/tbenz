@@ -113,6 +113,21 @@ const {
   formatArrow,
 } = useReportSummary({ stations, previousStations });
 
+// Show the loading veil only if a request is actually slow - a 150 ms flash
+// on an already-cached period reads as a glitch, not as feedback.
+const showLoadingVeil = ref(false);
+let loadingVeilTimer = null;
+watch(loading, (value) => {
+  clearTimeout(loadingVeilTimer);
+  if (value) {
+    loadingVeilTimer = setTimeout(() => {
+      showLoadingVeil.value = true;
+    }, 150);
+  } else {
+    showLoadingVeil.value = false;
+  }
+});
+
 // Data-health strip: "how fresh and how complete is what we're showing".
 const dataHealthAge = computed(() => {
   const minutes = dataHealth.value?.ageMinutes;
@@ -285,6 +300,14 @@ onMounted(async () => {
       </template>
     </div>
 
+    <div class="report-body" :class="{ 'is-loading': showLoadingVeil }" :aria-busy="loading">
+      <div v-if="showLoadingVeil" class="loading-veil" role="status" aria-live="polite">
+        <span class="loading-bubble">
+          <span class="spinner" aria-hidden="true"></span>
+          Обновляем данные…
+        </span>
+      </div>
+
     <div class="kpi-grid">
       <div class="card kpi">
         <div class="kpi-value">{{ formatPct(summary.overallAvailablePct) }}</div>
@@ -421,6 +444,7 @@ onMounted(async () => {
       </template>
       <p v-if="cardError" class="error-text">{{ cardError }}</p>
     </div>
+    </div>
 
     <StationDetailModal
       v-if="showDetailModal && detailStation"
@@ -437,6 +461,76 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.report-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* While reloading, the previous numbers stay visible but obviously stale:
+   dimmed, non-interactive, with a single spinner explaining why. Dimming the
+   data instead of blanking it avoids the page jumping around on every period
+   switch. */
+.report-body.is-loading > *:not(.loading-veil) {
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.loading-veil {
+  /* Fixed and centred, not anchored to the top of the content: a long report
+     scrolled halfway down would otherwise hide the only feedback on screen.
+     Rendered inside .report-body purely for the `is-loading` sibling rule,
+     but positioned against the viewport. */
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.loading-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 32px rgba(15, 23, 42, 0.25);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-theme='dark'] .loading-bubble {
+  background: #1e293b;
+  color: #e2e8f0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .spinner {
+  border-color: rgba(96, 165, 250, 0.3);
+  border-top-color: #60a5fa;
 }
 
 .data-health {
@@ -469,7 +563,77 @@ onMounted(async () => {
   color: #cbd5e1;
 }
 
-[data-theme='dark'] .data-health {
+[data-theme='dark'] .report-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* While reloading, the previous numbers stay visible but obviously stale:
+   dimmed, non-interactive, with a single spinner explaining why. Dimming the
+   data instead of blanking it avoids the page jumping around on every period
+   switch. */
+.report-body.is-loading > *:not(.loading-veil) {
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.loading-veil {
+  /* Fixed and centred, not anchored to the top of the content: a long report
+     scrolled halfway down would otherwise hide the only feedback on screen.
+     Rendered inside .report-body purely for the `is-loading` sibling rule,
+     but positioned against the viewport. */
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.loading-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 32px rgba(15, 23, 42, 0.25);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-theme='dark'] .loading-bubble {
+  background: #1e293b;
+  color: #e2e8f0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .spinner {
+  border-color: rgba(96, 165, 250, 0.3);
+  border-top-color: #60a5fa;
+}
+
+.data-health {
   color: #94a3b8;
 }
 
