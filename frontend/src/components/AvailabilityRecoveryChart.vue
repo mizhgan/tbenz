@@ -46,14 +46,37 @@ const hasRecoveryData = computed(() => props.recoveryBuckets.some((b) => b.outag
 const showPrevious = ref(true);
 const hasPreviousData = computed(() => props.previousTrendBuckets.some((b) => b.availablePct !== null));
 
-// Aligned by bucket index: both periods are the same length and use the same
-// bucket size, so bucket i is "the i-th bucket into the period" on both
-// sides. (Their absolute dates differ - that's the whole point - and the
-// tooltip prints the overlay's own date rather than pretending the labels
-// match.)
-const previousSeries = computed(() => {
+// Both periods are the same length and use the same bucket size, but the
+// previous one can be only *partially* covered by data - a 90-day report
+// reaches back past this region's first snapshot, so the previous period
+// has just its last ~54 days. Index alignment would draw those 54 buckets
+// against the *left* edge of the chart (reported live); mapping by time
+// instead places each one where it belongs on the previous period's own
+// timeline, which ends where the current one begins - i.e. the right-hand
+// end of the chart, exactly where those days really sit relative to the
+// selected period.
+const previousAligned = computed(() => {
+  const current = props.trendBuckets;
+  const aligned = current.map(() => null);
   const previous = props.previousTrendBuckets;
-  return props.trendBuckets.map((_, i) => previous[i]?.availablePct ?? null);
+  if (current.length < 2 || !previous.length) return aligned;
+
+  const firstMs = new Date(current[0].bucketStart).getTime();
+  const lastMs = new Date(current[current.length - 1].bucketStart).getTime();
+  const bucketMs = (lastMs - firstMs) / (current.length - 1);
+  if (!bucketMs) return aligned;
+
+  // Where the previous period would start if it were drawn on this same axis
+  // shifted one period to the left.
+  const shiftedStartMs = firstMs - (lastMs - firstMs + bucketMs);
+  for (const bucket of previous) {
+    if (bucket.availablePct === null || bucket.availablePct === undefined) continue;
+    const index = Math.round((new Date(bucket.bucketStart).getTime() - shiftedStartMs) / bucketMs);
+    if (index >= 0 && index < aligned.length) {
+      aligned[index] = { pct: bucket.availablePct, bucketStart: bucket.bucketStart };
+    }
+  }
+  return aligned;
 });
 
 
@@ -178,7 +201,7 @@ function renderTrendChart() {
       // its own value, over the stacked bands rather than on top of them.
       // (order < 0 = drawn last, i.e. above the filled areas.)
       label: 'Пред. период (доступно)',
-      data: previousSeries.value,
+      data: previousAligned.value.map((entry) => entry?.pct ?? null),
       borderColor: '#64748b',
       backgroundColor: 'transparent',
       borderWidth: 2,
@@ -214,9 +237,9 @@ function renderTrendChart() {
               const value = ctx.raw;
               if (value === null || value === undefined) return null;
               if (ctx.dataset.label === 'Пред. период (доступно)') {
-                const prevBucket = props.previousTrendBuckets[ctx.dataIndex];
-                const when = prevBucket
-                  ? new Date(prevBucket.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+                const prevEntry = previousAligned.value[ctx.dataIndex];
+                const when = prevEntry
+                  ? new Date(prevEntry.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
                   : '';
                 return `Пред. период: ${value.toFixed(1)}%${when ? ` (${when})` : ''}`;
               }
