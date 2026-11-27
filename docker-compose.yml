@@ -46,6 +46,11 @@ services:
       MIN_POLL_INTERVAL_MINUTES: ${MIN_POLL_INTERVAL_MINUTES:-1}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # sberazs goes through the local Xray HTTP proxy (see the xray service
+      # below) - Chromium can't authenticate to the SOCKS5 pool, and 2GIS
+      # captchas this host's own IP. Point Xray's outbound at a clean
+      # (Russian, ideally residential) upstream and this starts working.
+      SBERAZS_PROXY_URL: ${SBERAZS_PROXY_URL:-http://xray:10809}
     # Bound to loopback only, not 0.0.0.0 - this host's system-level nginx
     # (/etc/nginx/sites-available/tbenz.conf, outside this compose file,
     # Certbot-managed) proxies https://tbenz.in/api/ straight to
@@ -72,6 +77,28 @@ services:
     # production traffic path.
     ports:
       - "127.0.0.1:8080:80"
+
+  # Local HTTP proxy for the headless browser sberazs needs. Chromium cannot
+  # authenticate to a SOCKS5 proxy at all, so the paid SOCKS5 pool has never
+  # been usable for that source - it always fell back to the server's own IP,
+  # which 2GIS captchas. Xray exposes a plain local HTTP inbound for Chromium
+  # and forwards to whatever upstream is configured in ./xray/config.json
+  # (kept outside git: it holds proxy credentials). Swapping the upstream is
+  # a config edit plus a restart, no code change.
+  xray:
+    image: ghcr.io/xtls/xray-core:latest
+    restart: unless-stopped
+    logging: *default-logging
+    volumes:
+      - ./xray:/etc/xray:ro
+    command: run -c /etc/xray/config.json
+    # Runs as the owning user so the 0600 config (it holds proxy
+    # credentials) stays unreadable to everyone else on the host.
+    user: "1000:1000"
+    ports:
+      # Loopback only - for debugging from the host; containers reach it as
+      # xray:10809 over the compose network.
+      - "127.0.0.1:10809:10809"
 
   # Outbound-only connection to Cloudflare's edge - no host ports needed at
   # all. Reaches the frontend container directly over the default

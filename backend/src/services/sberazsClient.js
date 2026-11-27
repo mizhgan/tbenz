@@ -80,6 +80,22 @@ async function requestOnce(proxy, bbox) {
  */
 async function fetchStations(bbox) {
   const requestUrl = buildRequestUrl(bbox);
+
+  // A dedicated fixed proxy (the local Xray HTTP inbound, see
+  // docker-compose.yml's xray service) when configured - it exists precisely
+  // because Chromium can't use the paid SOCKS5 pool, and 2GIS captchas this
+  // server's own IP. With it set, the pool is skipped entirely: the whole
+  // point is a different egress, not rotation.
+  const fixedProxy = process.env.SBERAZS_PROXY_URL;
+  if (fixedProxy) {
+    const data = await browserFetchService.fetchJsonThroughBrowser(requestUrl, {
+      proxy: { server: fixedProxy },
+      timeoutMs: proxyRequestTimeoutMs,
+      ignoreHTTPSErrors: true,
+    });
+    return { data, requestUrl };
+  }
+
   const activeProxies = await Proxy.find({ active: true });
   const compatibleCount = activeProxies.filter(proxyService.isBrowserCompatible).length;
 
