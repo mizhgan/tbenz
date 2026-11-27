@@ -20,6 +20,9 @@ import { formatMinutes, bucketPeriodLabel } from '../utils/colorScale';
 // both without any date-matching).
 const props = defineProps({
   trendBuckets: { type: Array, default: () => [] },
+  // Same span, immediately before the selected one - drawn as an optional
+  // dashed overlay (see showPrevious below).
+  previousTrendBuckets: { type: Array, default: () => [] },
   recoveryBuckets: { type: Array, default: () => [] },
   bucketHours: { type: Number, default: 24 },
   direction: { type: String, default: 'unknown' },
@@ -34,7 +37,25 @@ const DIRECTION_META = {
   unknown: { label: 'Недостаточно данных', icon: '❔', color: '#6b7280' },
 };
 
+
 const hasRecoveryData = computed(() => props.recoveryBuckets.some((b) => b.outageCount > 0));
+
+// Off by default would hide the feature behind a click nobody makes; on by
+// default is the honest "here's how this compares" view, and the checkbox is
+// there for anyone who finds it noisy.
+const showPrevious = ref(true);
+const hasPreviousData = computed(() => props.previousTrendBuckets.some((b) => b.availablePct !== null));
+
+// Aligned by bucket index: both periods are the same length and use the same
+// bucket size, so bucket i is "the i-th bucket into the period" on both
+// sides. (Their absolute dates differ - that's the whole point - and the
+// tooltip prints the overlay's own date rather than pretending the labels
+// match.)
+const previousSeries = computed(() => {
+  const previous = props.previousTrendBuckets;
+  return props.trendBuckets.map((_, i) => previous[i]?.availablePct ?? null);
+});
+
 
 const trendCanvasRef = ref(null);
 const recoveryCanvasRef = ref(null);
@@ -45,8 +66,40 @@ let recoveryChart = null;
 // it for index === null) - reused as the target side of both onHover
 // callbacks below. Datasets with no value at this index are left out of the
 // active set rather than showing an empty tooltip row for them.
+// Full date+time for every bucket is unreadable once a 7-day period is
+// bucketed hourly: Chart.js rotates dozens of "24.11.2026, 14:00" labels 45
+// degrees and they still crowd each other. Compact, period-appropriate
+// labels here; the full timestamp stays in the tooltip title (see
+// fullTitle below), so nothing is lost - only the axis is de-cluttered.
 function buildLabels(historyBuckets) {
-  return historyBuckets.map((b) => new Date(b.bucketStart).toLocaleString('ru-RU'));
+  if (!historyBuckets.length) return [];
+  const first = new Date(historyBuckets[0].bucketStart).getTime();
+  const last = new Date(historyBuckets[historyBuckets.length - 1].bucketStart).getTime();
+  const spanMs = last - first;
+  const bucketMs = historyBuckets.length > 1 ? spanMs / (historyBuckets.length - 1) : 0;
+  const subDaily = bucketMs > 0 && bucketMs < 24 * 3600 * 1000;
+  return historyBuckets.map((b) => {
+    const d = new Date(b.bucketStart);
+    const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    if (spanMs <= 36 * 3600 * 1000) return time;
+    const date = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    return subDaily ? `${date} ${time}` : date;
+  });
+}
+
+// Tooltip title always carries the exact bucket timestamp, whatever the axis
+// shortened itself to.
+function fullTitle(buckets) {
+  return (items) => {
+    const bucket = buckets[items[0]?.dataIndex];
+    return bucket
+      ? new Date(bucket.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+      : items[0]?.label ?? '';
+  };
+}
+
+function isDarkTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark';
 }
 
 function setSyncedIndex(chart, index) {
@@ -119,6 +172,27 @@ function renderTrendChart() {
     },
   ];
 
+  if (showPrevious.value && hasPreviousData.value) {
+    datasets.push({
+      // Not part of the status stack: its own stack id draws it from zero to
+      // its own value, over the stacked bands rather than on top of them.
+      // (order < 0 = drawn last, i.e. above the filled areas.)
+      label: 'Пред. период (доступно)',
+      data: previousSeries.value,
+      borderColor: '#64748b',
+      backgroundColor: 'transparent',
+      borderWidth: 2,
+      borderDash: [5, 4],
+      pointRadius: 0,
+      pointHitRadius: 6,
+      fill: false,
+      tension: 0.2,
+      spanGaps: true,
+      stack: 'previous',
+      order: -1,
+    });
+  }
+
   if (trendChart) trendChart.destroy();
   trendChart = new Chart(trendCanvasRef.value, {
     type: 'line',
@@ -130,8 +204,43 @@ function renderTrendChart() {
       onHover: (_event, activeElements) => {
         setSyncedIndex(recoveryChart, activeElements.length ? activeElements[0].index : null);
       },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            title: fullTitle(props.trendBuckets),
+            // The overlay's category shares the current period's x position,
+            // so its tooltip row has to name its own date explicitly.
+            label: (ctx) => {
+              const value = ctx.raw;
+              if (value === null || value === undefined) return null;
+              if (ctx.dataset.label === 'Пред. период (доступно)') {
+                const prevBucket = props.previousTrendBuckets[ctx.dataIndex];
+                const when = prevBucket
+                  ? new Date(prevBucket.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+                  : '';
+                return `Пред. период: ${value.toFixed(1)}%${when ? ` (${when})` : ''}`;
+              }
+              return `${ctx.dataset.label}: ${value.toFixed(1)}%`;
+            },
+          },
+        },
+      },
       scales: {
-        y: { stacked: true, min: 0, max: 100, ticks: { callback: (v) => `${v}%` } },
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: isDarkTheme() ? '#94a3b8' : '#4b5563',
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 12,
+          },
+        },
+        y: {
+          stacked: true,
+          min: 0,
+          max: 100,
+          ticks: { callback: (v) => `${v}%`, color: isDarkTheme() ? '#94a3b8' : '#4b5563' },
+        },
       },
     },
   });
@@ -180,6 +289,7 @@ function renderRecoveryChart() {
         legend: { display: false },
         tooltip: {
           callbacks: {
+            title: fullTitle(props.recoveryBuckets),
             label: (ctx) => {
               const bucket = props.recoveryBuckets[ctx.dataIndex];
               if (!bucket) return [];
@@ -192,9 +302,18 @@ function renderRecoveryChart() {
         },
       },
       scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: isDarkTheme() ? '#94a3b8' : '#4b5563',
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 12,
+          },
+        },
         y: {
           beginAtZero: true,
-          ticks: { callback: (v) => formatMinutes(v) },
+          ticks: { callback: (v) => formatMinutes(v), color: isDarkTheme() ? '#94a3b8' : '#4b5563' },
         },
       },
     },
@@ -210,13 +329,22 @@ function clearBothHover() {
   setSyncedIndex(recoveryChart, null);
 }
 
+let themeObserver = null;
+
 onMounted(() => {
   renderTrendChart();
   renderRecoveryChart();
+  themeObserver = new MutationObserver(() => {
+    renderTrendChart();
+    renderRecoveryChart();
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 });
 watch(() => props.trendBuckets, renderTrendChart, { deep: true });
+watch(() => [props.previousTrendBuckets, showPrevious.value], renderTrendChart, { deep: true });
 watch(() => [props.recoveryBuckets, props.bucketHours], renderRecoveryChart, { deep: true });
 onBeforeUnmount(() => {
+  themeObserver?.disconnect();
   if (trendChart) trendChart.destroy();
   if (recoveryChart) recoveryChart.destroy();
 });
@@ -226,9 +354,15 @@ onBeforeUnmount(() => {
   <div class="card section combo-chart">
     <div class="section-header">
       <h2>Динамика доступности <span class="hint small">(АИ-92, АИ-95)</span></h2>
-      <span class="direction-badge" :style="{ color: DIRECTION_META[direction].color }">
-        {{ DIRECTION_META[direction].icon }} {{ DIRECTION_META[direction].label }}
-      </span>
+      <div class="header-right">
+        <label v-if="hasPreviousData" class="compare-toggle">
+          <input v-model="showPrevious" type="checkbox" />
+          Пред. период
+        </label>
+        <span class="direction-badge" :style="{ color: DIRECTION_META[direction].color }">
+          {{ DIRECTION_META[direction].icon }} {{ DIRECTION_META[direction].label }}
+        </span>
+      </div>
     </div>
     <p v-if="trendErrorMessage" class="error-text">{{ trendErrorMessage }}</p>
     <div class="chart-box" @mouseleave="clearBothHover">
@@ -270,6 +404,32 @@ onBeforeUnmount(() => {
 
 .section-header h2 {
   margin: 0;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #4b5563;
+  cursor: pointer;
+  user-select: none;
+}
+
+.compare-toggle input {
+  margin: 0;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .compare-toggle {
+  color: #cbd5e1;
 }
 
 .direction-badge {

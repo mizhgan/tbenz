@@ -27,6 +27,11 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
   const errorMessage = ref('');
 
   const trendBuckets = ref([]);
+  // Same metric for the period immediately before the selected one, for the
+  // chart's optional "compare with previous period" overlay - aligned by
+  // bucket index in AvailabilityRecoveryChart.vue (both spans are equal, so
+  // bucket i means "i-th bucket into the period" on both sides).
+  const previousTrendBuckets = ref([]);
   // The forecast line itself is no longer drawn (see
   // AvailabilityRecoveryChart.vue's own history - removed live, not much
   // use for the extra chart width it cost) - only the trend endpoint's own
@@ -109,6 +114,7 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
       previousStationsResult,
       outagesProfileResult,
       dataHealthResult,
+      previousTrendResult,
     ] = await Promise.allSettled([
         metricsApi.trend(regionId, { from, to, bucketHours: bucketHours.value }),
         metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value }),
@@ -127,6 +133,7 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
         // Freshness/coverage of the underlying data - the one section that
         // doesn't describe the fuel situation but whether to trust it.
         metricsApi.dataHealth(regionId, { from, to }),
+        metricsApi.trend(regionId, { from: prevFrom, to: prevTo, bucketHours: bucketHours.value }),
       ]);
 
     if (myToken !== requestToken) return; // superseded by a newer call - discard
@@ -173,6 +180,9 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
 
     previousStations.value = previousStationsResult.status === 'fulfilled' ? previousStationsResult.value.stations : [];
 
+    // Failure is non-essential: the overlay simply doesn't render.
+    previousTrendBuckets.value = previousTrendResult.status === 'fulfilled' ? previousTrendResult.value.buckets : [];
+
     if (outagesProfileResult.status === 'fulfilled') {
       outagesProfile.value = outagesProfileResult.value;
       sectionErrors.value.outagesProfile = '';
@@ -199,6 +209,7 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
     loading,
     errorMessage,
     trendBuckets,
+    previousTrendBuckets,
     forecastDirection,
     stations,
     previousStations,

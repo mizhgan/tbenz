@@ -58,6 +58,7 @@ const {
   loading,
   errorMessage,
   trendBuckets,
+  previousTrendBuckets,
   forecastDirection,
   stations,
   previousStations,
@@ -296,6 +297,7 @@ onMounted(async () => {
 
     <AvailabilityRecoveryChart
       :trend-buckets="trendBuckets"
+      :previous-trend-buckets="previousTrendBuckets"
       :recovery-buckets="recoveryTrendBuckets"
       :bucket-hours="bucketHours"
       :direction="forecastDirection"
