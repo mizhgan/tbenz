@@ -1,5 +1,6 @@
 import { availabilityColor, formatPct } from './colorScale';
 import { roundRect, wrapText, renderCard } from './canvasDraw';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from './moscowTime';
 
 const WIDTH = 1000;
 const PADDING = 56;
@@ -26,7 +27,7 @@ const STATUS_TILES = [
 ];
 
 function formatDateTime(ms) {
-  return new Date(ms).toLocaleString('ru-RU');
+  return formatMoscow(ms);
 }
 
 // Same two-pass measure-then-draw approach as stationCard.js/regionReportCard.js

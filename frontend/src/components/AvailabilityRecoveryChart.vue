@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Chart from 'chart.js/auto';
 import { formatMinutes, bucketPeriodLabel } from '../utils/colorScale';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 // Merges what used to be two separate components (TrendChart.vue,
 // RecoveryTrendChart.vue) into one card with two linked Chart.js instances -
@@ -120,9 +121,9 @@ function buildLabels(historyBuckets) {
   const subDaily = bucketMs > 0 && bucketMs < 24 * 3600 * 1000;
   return historyBuckets.map((b) => {
     const d = new Date(b.bucketStart);
-    const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const time = formatMoscowTime(d, { hour: '2-digit', minute: '2-digit' });
     if (spanMs <= 36 * 3600 * 1000) return time;
-    const date = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    const date = formatMoscowDate(d, { day: '2-digit', month: '2-digit' });
     return subDaily ? `${date} ${time}` : date;
   });
 }
@@ -133,7 +134,7 @@ function fullTitle(buckets) {
   return (items) => {
     const bucket = buckets[items[0]?.dataIndex];
     return bucket
-      ? new Date(bucket.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+      ? formatMoscow(bucket.bucketStart, { dateStyle: 'short', timeStyle: 'short' })
       : items[0]?.label ?? '';
   };
 }
@@ -256,7 +257,7 @@ function renderTrendChart() {
               if (ctx.dataset.label === 'Пред. период (доступно)') {
                 const prevEntry = previousAligned.value[ctx.dataIndex];
                 const when = prevEntry
-                  ? new Date(prevEntry.bucketStart).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+                  ? formatMoscow(prevEntry.bucketStart, { dateStyle: 'short', timeStyle: 'short' })
                   : '';
                 return `Пред. период: ${value.toFixed(1)}%${when ? ` (${when})` : ''}`;
               }

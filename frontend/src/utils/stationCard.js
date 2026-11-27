@@ -8,6 +8,7 @@ import {
 } from './fuelStatus';
 import { availabilityColor, formatPct, formatMinutes } from './colorScale';
 import { roundRect, wrapText, renderCard } from './canvasDraw';
+import { formatMoscow, formatMoscowDate, formatMoscowTime, nextMoscowMidnight, addMoscowDays } from './moscowTime';
 
 const WIDTH = 1000;
 const PADDING = 56;
@@ -15,12 +16,12 @@ const FOOTER_HEIGHT = 90;
 
 function formatDateTime(value) {
   if (!value) return '';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 function formatHour(value) {
   if (!value) return '';
-  return new Date(value).toLocaleString('ru-RU', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return formatMoscow(value, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 // Runs the full card layout against `ctx`. When `draw` is false, every
@@ -253,18 +254,17 @@ function layoutCard(ctx, { station, reliability, forecast, history }, draw) {
     if (draw) {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
-      const d = new Date(rangeStart);
-      d.setHours(24, 0, 0, 0);
+      let d = nextMoscowMidnight(rangeStart);
       while (d.getTime() < rangeEnd) {
         const tx = PADDING + rowLabelWidth + ((d.getTime() - rangeStart) / totalMs) * barAreaWidth;
-        const label = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+        const label = formatMoscowDate(d, { day: '2-digit', month: '2-digit' });
         const labelWidth = ctx.measureText(label).width;
         const clampedX = Math.min(
           Math.max(tx - labelWidth / 2, PADDING + rowLabelWidth),
           PADDING + contentWidth - labelWidth
         );
         ctx.fillText(label, clampedX, y);
-        d.setDate(d.getDate() + 1);
+        d = addMoscowDays(d, 1);
       }
     }
     y += 36;

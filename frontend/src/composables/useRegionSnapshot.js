@@ -1,9 +1,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { regionsApi } from '../api/regions';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 function formatDateTime(ms) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleString('ru-RU');
+  return formatMoscow(ms);
 }
 
 /**

@@ -6,6 +6,7 @@ import { stationMatchingApi, UNMATCH_CONFIRM_TEXT } from '../api/stationMatching
 import { statusMeta, fuelTypeLabel, formatRelativeAge } from '../utils/fuelStatus';
 import { useSourceFuelRows } from '../composables/useSourceFuelRows';
 import { useAsyncAction } from '../composables/useAsyncAction';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const props = defineProps({
   stationId: { type: String, required: true },
@@ -257,7 +258,7 @@ async function handleUnmatch() {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 onMounted(load);

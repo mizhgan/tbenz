@@ -1,6 +1,7 @@
 import { availabilityColor, formatPct, formatMinutes } from './colorScale';
 import { statusMeta } from './fuelStatus';
 import { roundRect, wrapText, renderCard } from './canvasDraw';
+import { formatMoscow, formatMoscowDate, formatMoscowTime, nextMoscowMidnight, addMoscowDays } from './moscowTime';
 
 const WIDTH = 1000;
 const PADDING = 56;
@@ -22,8 +23,8 @@ const DIRECTION_META = {
 function formatDateRange(from, to) {
   const fromD = new Date(from);
   const toD = new Date(to);
-  const dateFmt = (d) => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
-  const timeFmt = (d) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const dateFmt = (d) => formatMoscowDate(d, { day: '2-digit', month: '2-digit' });
+  const timeFmt = (d) => formatMoscowTime(d, { hour: '2-digit', minute: '2-digit' });
   const sameDay = fromD.toDateString() === toD.toDateString();
   if (sameDay) {
     return `${dateFmt(fromD)} ${timeFmt(fromD)}–${timeFmt(toD)}`;
@@ -89,8 +90,8 @@ function bucketTickLabels(buckets) {
   return buckets.map((b) => {
     const d = new Date(b.bucketStart);
     return useHours
-      ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+      ? formatMoscowTime(d, { hour: '2-digit', minute: '2-digit' })
+      : formatMoscowDate(d, { day: '2-digit', month: '2-digit' });
   });
 }
 
@@ -128,7 +129,7 @@ function subDailyTicks(ctx, buckets, perBucketWidth) {
         index: i,
         label:
           hour === 0
-            ? d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
+            ? formatMoscowDate(d, { day: '2-digit', month: '2-digit' })
             : `${String(hour).padStart(2, '0')}:00`,
       });
     }
@@ -785,14 +786,13 @@ function layoutCard(
           ctx.fillStyle = '#94a3b8';
           ctx.font = '15px -apple-system, "Segoe UI", Roboto, sans-serif';
           const dayTicks = [];
-          const d = new Date(rangeStart);
-          d.setHours(24, 0, 0, 0); // first midnight strictly after rangeStart
+          let d = nextMoscowMidnight(rangeStart);
           while (d.getTime() < rangeEnd) {
             dayTicks.push({
               tx: ribbonX + ((d.getTime() - rangeStart) / totalMs) * ribbonWidth,
-              label: d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }),
+              label: formatMoscowDate(d, { day: '2-digit', month: '2-digit' }),
             });
-            d.setDate(d.getDate() + 1);
+            d = addMoscowDays(d, 1);
           }
           // Same collision-avoidance computeLabelStep already gives the
           // trend/recovery charts above, applied here too - the reports

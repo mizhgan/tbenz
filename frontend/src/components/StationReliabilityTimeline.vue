@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { stationsApi } from '../api/regions';
 import { statusMeta, fuelTypeLabel, CORE_FUEL_TYPES, computeStatusSegments, collapseIsolatedBlips } from '../utils/fuelStatus';
 import { formatMinutes } from '../utils/colorScale';
+import { formatMoscow, formatMoscowDate, nextMoscowMidnight, addMoscowDays } from '../utils/moscowTime';
 
 // from/to (ISO strings) are optional - when the caller has an actual
 // period selected (see ReportsView.vue's own from/to date pickers, passed
@@ -38,7 +39,7 @@ const rangeStart = ref(null);
 const rangeEnd = ref(null);
 
 function formatDateTime(date) {
-  return new Date(date).toLocaleString('ru-RU', {
+  return formatMoscow(date, {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -83,12 +84,13 @@ const dayTicks = computed(() => {
   const totalMs = rangeEnd.value - rangeStart.value;
   if (totalMs <= 0) return [];
   const allTicks = [];
-  const d = new Date(rangeStart.value);
-  d.setHours(24, 0, 0, 0); // first midnight strictly after rangeStart
-  while (d < rangeEnd.value) {
+  // Moscow midnights, matching the labels drawn on them (a visitor's own
+  // local midnight would label the wrong day for anyone outside Moscow).
+  let d = nextMoscowMidnight(rangeStart.value);
+  while (d.getTime() < rangeEnd.value) {
     const pct = ((d - rangeStart.value) / totalMs) * 100;
-    allTicks.push({ pct, label: d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) });
-    d.setDate(d.getDate() + 1);
+    allTicks.push({ pct, label: formatMoscowDate(d, { day: '2-digit', month: '2-digit' }) });
+    d = addMoscowDays(d, 1);
   }
   if (allTicks.length <= MAX_DAY_TICKS) return allTicks;
   const step = Math.ceil(allTicks.length / MAX_DAY_TICKS);

@@ -2,6 +2,7 @@ import { ref, watch } from 'vue';
 import L from 'leaflet';
 import { stationsApi } from '../api/regions';
 import { statusMeta, fuelTypeLabel, CORE_FUEL_TYPES, computeStatusSegments, collapseIsolatedBlips } from '../utils/fuelStatus';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 // Leaflet's default autoPan padding is a bare 5px, so it pans just far
 // enough for the popup to graze the map container's own top edge - which is
@@ -18,7 +19,7 @@ const POPUP_AUTOPAN_PADDING_BOTTOM_RIGHT = L.point(16, 40);
 
 function formatDateTime(ms) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleString('ru-RU');
+  return formatMoscow(ms);
 }
 
 // Station name/address/fuel-type strings ultimately come from the scraped

@@ -4,6 +4,7 @@ import { proxiesApi } from '../api/proxies';
 import ProxyForm from '../components/ProxyForm.vue';
 import ProxyImportForm from '../components/ProxyImportForm.vue';
 import { useAsyncAction, useKeyedAsyncAction } from '../composables/useAsyncAction';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const proxies = ref([]);
 const loading = ref(true);
@@ -72,7 +73,7 @@ async function handleToggle(proxy) {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 function proxyLabel(proxy) {

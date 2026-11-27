@@ -7,6 +7,7 @@ import RegionForm from '../components/RegionForm.vue';
 import PollLogModal from '../components/PollLogModal.vue';
 import RawResponseModal from '../components/RawResponseModal.vue';
 import { useAsyncAction, useKeyedAsyncAction } from '../composables/useAsyncAction';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const router = useRouter();
 const regions = ref([]);
@@ -183,7 +184,7 @@ function viewOnMap(region) {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 async function refreshAll() {

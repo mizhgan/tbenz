@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { regionsApi } from '../api/regions';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const props = defineProps({
   regionId: { type: String, required: true },
@@ -27,7 +28,7 @@ async function load() {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 // A successful poll that returned zero stations is drawn the same way as a

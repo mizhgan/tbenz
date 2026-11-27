@@ -4,6 +4,7 @@ import { usersApi } from '../api/users';
 import { useAuthStore } from '../store/auth';
 import UserForm from '../components/UserForm.vue';
 import { useAsyncAction } from '../composables/useAsyncAction';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const auth = useAuthStore();
 
@@ -60,7 +61,7 @@ async function handleDelete(user) {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 onMounted(loadUsers);

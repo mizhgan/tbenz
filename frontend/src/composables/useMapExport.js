@@ -10,10 +10,11 @@ import {
   pickVideoMimeType,
   sleep,
 } from '../utils/mapExport';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 function formatDateTime(ms) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleString('ru-RU');
+  return formatMoscow(ms);
 }
 
 /**

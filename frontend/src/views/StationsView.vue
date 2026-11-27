@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue';
 import { regionsApi, stationsApi } from '../api/regions';
 import { statusMeta } from '../utils/fuelStatus';
 import StationSourcesModal from '../components/StationSourcesModal.vue';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Любой статус' },
@@ -87,7 +88,7 @@ function regionNames(station) {
 
 function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('ru-RU');
+  return formatMoscow(value);
 }
 
 const selectedStationId = ref(null);

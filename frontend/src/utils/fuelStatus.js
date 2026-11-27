@@ -1,3 +1,6 @@
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from './moscowTime';
+
+
 // The source reports fuel *availability* inferred from recent card
 // transactions, not prices or stock levels. Order below is a display-only
 // heuristic (worst -> best confidence that fuel is available) used to lay
@@ -164,7 +167,7 @@ export function formatRelativeAge(dateLike) {
   if (hours < 24) return `${Math.round(hours)} ч назад`;
   const days = hours / 24;
   if (days < 60) return `${Math.round(days)} дн назад`;
-  return date.toLocaleDateString('ru-RU');
+  return formatMoscowDate(date);
 }
 
 // Fuel types are raw strings from the source ("92", "95", "98", ...);

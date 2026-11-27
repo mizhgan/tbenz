@@ -10,6 +10,7 @@ import { useSourceFuelRows } from '../composables/useSourceFuelRows';
 import { useAsyncAction } from '../composables/useAsyncAction';
 import { useAuthStore } from '../store/auth';
 import StationReliabilityTimeline from './StationReliabilityTimeline.vue';
+import { formatMoscow, formatMoscowDate, formatMoscowTime } from '../utils/moscowTime';
 
 const props = defineProps({
   station: { type: Object, required: true },
@@ -195,7 +196,7 @@ const canShareCard = computed(() => !!cardFile && canShareFile(cardFile));
 
 function formatDateTime(ms) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleString('ru-RU');
+  return formatMoscow(ms);
 }
 
 async function loadReliability() {

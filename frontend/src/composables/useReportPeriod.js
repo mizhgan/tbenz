@@ -1,11 +1,8 @@
 import { computed, ref } from 'vue';
 import { presetRange, previousRangeFor, periodEndFor, PERIOD_LABELS } from '../utils/reportPeriods';
+import { formatMoscow, toMoscowInputValue, fromMoscowInputValue } from '../utils/moscowTime';
 
-function msToLocalInputValue(ms) {
-  const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+
 
 // Hourly threshold raised from 48h to 7 days (the 7-day preset's own span) -
 // 168 hourly points is still nothing for Chart.js to auto-thin (same as the
@@ -115,7 +112,7 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
   // visitor's own OS, so there's at least one unambiguous confirmation of
   // what's actually selected.
   function formatRuDateTime(ms) {
-    return new Date(ms).toLocaleString('ru-RU', {
+    return formatMoscow(ms, {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -125,18 +122,20 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
   }
 
   const fromInput = computed({
-    get: () => msToLocalInputValue(fromMs.value),
+    // Moscow wall time in the picker itself, not the visitor's own timezone -
+    // otherwise the controls would disagree with every chart on the page.
+    get: () => toMoscowInputValue(fromMs.value),
     set: (v) => {
-      const parsed = new Date(v).getTime();
+      const parsed = fromMoscowInputValue(v);
       if (Number.isFinite(parsed) && parsed < toMs.value) {
         applyRange(parsed, toMs.value, null); // manual edit = custom range
       }
     },
   });
   const toInput = computed({
-    get: () => msToLocalInputValue(toMs.value),
+    get: () => toMoscowInputValue(toMs.value),
     set: (v) => {
-      const parsed = new Date(v).getTime();
+      const parsed = fromMoscowInputValue(v);
       if (Number.isFinite(parsed) && parsed > fromMs.value) {
         applyRange(fromMs.value, parsed, null);
       }
