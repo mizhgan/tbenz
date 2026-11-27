@@ -19,6 +19,17 @@ function pickBucketHours(spanMs) {
 
 const DEFAULT_PRESET = '7d';
 
+// Calendar presets whose comparison is cut to the same elapsed time (see
+// previousRangeFor) - for those, the chart overlay still wants the whole
+// previous period.
+const PARTIAL_CALENDAR_KEYS = ['today', 'thisWeek', 'thisMonth'];
+
+function fullPreviousRange(presetKey, cutoffPrevious, periodFromMs) {
+  if (!presetKey || !PARTIAL_CALENDAR_KEYS.includes(presetKey)) return cutoffPrevious;
+  // The previous calendar period ends exactly where this one starts.
+  return { fromMs: cutoffPrevious.fromMs, toMs: periodFromMs };
+}
+
 /**
  * The selected date range (from/to, plus what to compare it against for the
  * KPI deltas and the chart overlay) and the bucket size derived from it.
@@ -57,6 +68,14 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
   });
   const prevFromMs = ref(initialPrevious.fromMs);
   const prevToMs = ref(initialPrevious.toMs);
+  // The previous period *in full* - the same as prevFrom/prevTo for closed
+  // and rolling periods, but for an unfinished calendar one it runs to the
+  // period's own end rather than stopping at the same elapsed time. The chart
+  // overlay uses this, so yesterday's evening (etc.) stays visible next to
+  // today's data; the KPI deltas keep using the cut range below.
+  const initialFull = fullPreviousRange(start.key, initialPrevious, start.fromMs);
+  const prevFullFromMs = ref(initialFull.fromMs);
+  const prevFullToMs = ref(initialFull.toMs);
 
   // Exposed as their own computed properties (not just local vars inside
   // loadMetrics) so the template can pass the page's actual selected period
@@ -66,6 +85,8 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
   const toIso = computed(() => new Date(toMs.value).toISOString());
   const prevFromIso = computed(() => new Date(prevFromMs.value).toISOString());
   const prevToIso = computed(() => new Date(prevToMs.value).toISOString());
+  const prevFullFromIso = computed(() => new Date(prevFullFromMs.value).toISOString());
+  const prevFullToIso = computed(() => new Date(prevFullToMs.value).toISOString());
   // Single source of truth for the period's chosen bucket size - loadMetrics
   // uses it for every bucketed API call, AvailabilityRecoveryChart.vue's own
   // recovery-trend tooltip and hint text use it to phrase "за день"/"за
@@ -87,7 +108,7 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
     if (!['today', 'thisWeek', 'thisMonth'].includes(presetKey.value)) return '';
     // Also explains why the comparison line stops early: it is cut to the
     // same elapsed stretch, not the whole previous period.
-    return 'Период ещё не закончился: последняя точка неполная, а сравнение идёт с тем же отрезком предыдущего периода.';
+    return 'Период ещё не закончился: последняя точка неполная. Показатели сравниваются с тем же отрезком прошлого периода, а пунктир на графике — прошлый период целиком.';
   });
 
   function applyRange(from, to, key) {
@@ -99,6 +120,9 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
     const previous = previousRangeFor({ fromMs: from, toMs: to, presetKey: key });
     prevFromMs.value = previous.fromMs;
     prevToMs.value = previous.toMs;
+    const full = fullPreviousRange(key, previous, from);
+    prevFullFromMs.value = full.fromMs;
+    prevFullToMs.value = full.toMs;
     onChange();
   }
 
@@ -155,6 +179,8 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
     toIso,
     prevFromIso,
     prevToIso,
+    prevFullFromIso,
+    prevFullToIso,
     bucketHours,
     fromInput,
     toInput,

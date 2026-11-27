@@ -20,7 +20,18 @@ function describeFailure(result) {
  * its own reportCard.resetReportCard, since a stale preview from a previous
  * region/period would be misleading once the underlying data has moved on.
  */
-export function useReportMetrics({ fromIso, toIso, axisToIso, prevFromIso, prevToIso, bucketHours, initialRegionId, onBeforeLoad }) {
+export function useReportMetrics({
+  fromIso,
+  toIso,
+  axisToIso,
+  prevFromIso,
+  prevToIso,
+  prevFullFromIso,
+  prevFullToIso,
+  bucketHours,
+  initialRegionId,
+  onBeforeLoad,
+}) {
   const regions = ref([]);
   const selectedRegionId = ref(initialRegionId || '');
   const loading = ref(false);
@@ -104,6 +115,10 @@ export function useReportMetrics({ fromIso, toIso, axisToIso, prevFromIso, prevT
     const to = toIso.value;
     const prevFrom = prevFromIso.value;
     const prevTo = prevToIso.value;
+    // The overlay shows the previous period in full (not cut to the same
+    // elapsed time) - see useReportPeriod's fullPreviousRange.
+    const prevFullFrom = prevFullFromIso.value;
+    const prevFullTo = prevFullToIso.value;
 
     const [
       trendResult,
@@ -133,7 +148,7 @@ export function useReportMetrics({ fromIso, toIso, axisToIso, prevFromIso, prevT
         // Freshness/coverage of the underlying data - the one section that
         // doesn't describe the fuel situation but whether to trust it.
         metricsApi.dataHealth(regionId, { from, to }),
-        metricsApi.trend(regionId, { from: prevFrom, to: prevTo, bucketHours: bucketHours.value }),
+        metricsApi.trend(regionId, { from: prevFullFrom, to: prevFullTo, bucketHours: bucketHours.value }),
       ]);
 
     if (myToken !== requestToken) return; // superseded by a newer call - discard
