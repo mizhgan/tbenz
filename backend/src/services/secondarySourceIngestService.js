@@ -86,6 +86,8 @@ function latestTransactionAt(candidates) {
   return times.length ? new Date(Math.max(...times)) : null;
 }
 
+const STALE_READING_AFTER_MS = 2 * 60 * 60 * 1000;
+
 async function computeMergedStatusForStation(station) {
   const secondaryReadings = [];
   const transactionCandidates = [station.lastTransactionAt];
@@ -94,6 +96,13 @@ async function computeMergedStatusForStation(station) {
     if (!sourceConfig) continue; // an unregistered/removed source's stale link - ignore, don't crash the merge
     const doc = await sourceConfig.model.findById(link.refId).lean();
     if (!doc) continue;
+    // A source that stopped delivering must not keep voting with its last
+    // successful reading. sberazs has been serving an anti-bot captcha since
+    // 2026-11-20, and its readings from that day were still being merged as
+    // current a week later - 52 stations showing available/maybe_available
+    // off week-old evidence, with nothing on the page saying so.
+    // Two hours is eight missed polls at the default 15-minute interval.
+    if (doc.lastSeenAt && Date.now() - new Date(doc.lastSeenAt).getTime() > STALE_READING_AFTER_MS) continue;
     secondaryReadings.push({
       status: readingStatus(doc),
       fuelTypes: doc.fuelTypes,
