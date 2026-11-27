@@ -67,8 +67,20 @@ const getRecoveryTrend = asyncHandler(async (req, res) => {
   res.json({ from, to, bucketHours, buckets });
 });
 
-const getTrendForecast = asyncHandler(async (req, res) => {
+const getHourlyVsTypical = asyncHandler(async (req, res) => {
   const regionId = parseObjectIdParam(req, 'id');
+  const tz = req.query.tz || undefined;
+  const fuelType = ['92', '95'].includes(req.query.fuelType) ? req.query.fuelType : 'all';
+  const days = req.query.days === undefined ? undefined : Number(req.query.days);
+  if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 30)) {
+    throw new HttpError(400, 'days must be an integer between 1 and 30');
+  }
+  const result = await metricsService.getHourlyVsTypical(regionId, { fuelType, days, tz });
+  res.set('Cache-Control', METRICS_MAX_AGE);
+  res.json(result);
+});
+
+const getTrendForecast = asyncHandler(async (req, res) => {  const regionId = parseObjectIdParam(req, 'id');
   const { from, to } = parseRange(req.query);
   const bucketHours = parseBucketHours(req.query);
   const tz = req.query.tz || undefined;
@@ -89,4 +101,4 @@ const getTrendForecast = asyncHandler(async (req, res) => {
   res.json({ from, to, bucketHours, ...result });
 });
 
-module.exports = { getTrend, getStations, getHeatmap, getRecoveryTrend, getTrendForecast };
+module.exports = { getTrend, getStations, getHeatmap, getHourlyVsTypical, getRecoveryTrend, getTrendForecast };

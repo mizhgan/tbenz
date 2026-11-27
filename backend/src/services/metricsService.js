@@ -775,6 +775,220 @@ const getHeatmap = memoizeAsync(getHeatmapUncached, {
   keyFn: (regionId, opts) => rangeKey(regionId, opts),
 });
 
+// "How does today compare to a normal day at this same hour" - see
+// getHourlyVsTypicalUncached. 7 days for the corridor/average (smooth enough
+// to read as "normal" for this region, short enough to still follow a
+// multi-day shortage), 4 weeks for the same-weekday line: a 7-day window
+// contains each weekday exactly once, so a same-weekday average over it
+// would just be that one day repeated, not an average of anything.
+const HOURLY_TYPICAL_DAYS = 7;
+const HOURLY_WEEKDAY_WEEKS = 4;
+
+const WEEKDAY_NAMES = {
+  1: 'понедельник',
+  2: 'вторник',
+  3: 'среда',
+  4: 'четверг',
+  5: 'пятница',
+  6: 'суббота',
+  7: 'воскресенье',
+};
+
+// Local YYYY-MM-DD / hour-of-day for an instant in `tz`, without pulling in a
+// date library - 'sv-SE' is the one locale whose short date format is
+// already ISO-ordered, and Intl handles the timezone (and any DST) for us.
+function localDateKey(date, tz) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+function localHourOfDay(date, tz) {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(date));
+}
+
+// ISO weekday (1=Mon..7=Sun) of a 'YYYY-MM-DD' key, computed in UTC so the
+// calendar date itself (already local) is never shifted again.
+function isoWeekdayOfDateKey(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+function mean(values) {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+/**
+ * Today's availability hour by hour, next to what this region normally looks
+ * like at the same hour - answers "is right now abnormal, and in which
+ * direction" instead of the reports page's period aggregates, which can't
+ * say anything about a *time of day*.
+ *
+ * Returns, per hour 0-23: today's own value, the average/min/max across the
+ * last `days` days, and the average across the last few occurrences of the
+ * same weekday (see HOURLY_WEEKDAY_WEEKS on why that needs its own, longer
+ * window). `now`/`typical`/`weekday` are the same numbers already reduced to
+ * the current hour, so the caller can render a headline figure without
+ * re-deriving it from the series.
+ *
+ * "Availability" here is scoreAvailability's single headline number (same as
+ * the heatmap cells and the KPI cards), not the strict stacked-chart
+ * availablePct - this is one figure per hour, never split into parts.
+ */
+async function getHourlyVsTypicalUncached(regionId, { days = HOURLY_TYPICAL_DAYS, tz = DEFAULT_TZ, now = new Date() } = {}) {
+  const lookbackDays = Math.max(days, HOURLY_WEEKDAY_WEEKS * 7);
+  const from = new Date(now.getTime() - lookbackDays * 24 * 60 * 60 * 1000);
+
+  // One pass over the window, keeping the fuel type in the group key - the
+  // three scopes the card can show (all/92/95) are then derived in memory
+  // from the same rows, so switching fuel types in the UI never re-queries.
+  const rows = await StationSnapshot.aggregate([
+    { $match: buildMatch(regionId, from, now) },
+    ...CORE_FUEL_UNWIND_STAGES,
+    {
+      $group: {
+        _id: {
+          date: { $dateToString: { date: '$polledAt', format: '%Y-%m-%d', timezone: tz } },
+          hour: { $hour: { date: '$polledAt', timezone: tz } },
+          isoWeekday: { $isoDayOfWeek: { date: '$polledAt', timezone: tz } },
+          fuelType: '$coreFuelStatuses.fuelType',
+        },
+        ...STATUS_COUNTS_GROUP,
+      },
+    },
+  ]);
+
+  // date -> hour -> { fuelType: status counts }
+  const byDate = new Map();
+  const weekdayByDate = new Map();
+  for (const row of rows) {
+    const { date, hour, isoWeekday, fuelType } = row._id;
+    weekdayByDate.set(date, isoWeekday);
+    if (!byDate.has(date)) byDate.set(date, new Map());
+    const hours = byDate.get(date);
+    if (!hours.has(hour)) hours.set(hour, {});
+    hours.get(hour)[fuelType] = row;
+  }
+
+  const todayKey = localDateKey(now, tz);
+  const todayIsoWeekday = weekdayByDate.get(todayKey) ?? isoWeekdayOfDateKey(todayKey);
+
+  // Newest first; today itself is never part of its own baseline.
+  const previousDates = [...byDate.keys()].filter((d) => d < todayKey).sort().reverse();
+  const typicalDates = previousDates.slice(0, days);
+  const weekdayDates = previousDates.filter((d) => weekdayByDate.get(d) === todayIsoWeekday).slice(0, HOURLY_WEEKDAY_WEEKS);
+
+  // One availability figure (scoreAvailability's single headline number -
+  // same as the heatmap cells and the KPI cards) for a scope at a given
+  // date/hour. 'all' pools 92+95 counts rather than averaging their two
+  // percentages, so a station with only one of the fuels doesn't get equal
+  // say as one with both.
+  const entryAt = (scope, date, hour) => {
+    const byFuel = byDate.get(date)?.get(hour);
+    if (!byFuel) return null;
+    if (scope === 'all') {
+      const counts = { total: 0, available: 0, maybeAvailable: 0, notAvailable: 0, noData: 0 };
+      for (const row of Object.values(byFuel)) {
+        counts.total += row.total;
+        counts.available += row.available;
+        counts.maybeAvailable += row.maybeAvailable;
+        counts.notAvailable += row.notAvailable;
+        counts.noData += row.noData;
+      }
+      return counts.total ? { pct: scoreAvailability(counts), samples: counts.total } : null;
+    }
+    const row = byFuel[scope];
+    return row ? { pct: scoreAvailability(row), samples: row.total } : null;
+  };
+
+  const nowHour = localHourOfDay(now, tz);
+  const latestDate = [...byDate.keys()].sort().reverse()[0];
+
+  const buildScope = (scope) => {
+    const valuesAt = (dates, hour) => dates.map((d) => entryAt(scope, d, hour)?.pct).filter((v) => v != null);
+
+    const series = { hours: [], today: [], typical: [], min: [], max: [], weekday: [] };
+    for (let hour = 0; hour < 24; hour += 1) {
+      const typicalValues = valuesAt(typicalDates, hour);
+      series.hours.push(hour);
+      series.today.push(entryAt(scope, todayKey, hour)?.pct ?? null);
+      series.typical.push(mean(typicalValues));
+      series.min.push(typicalValues.length ? Math.min(...typicalValues) : null);
+      series.max.push(typicalValues.length ? Math.max(...typicalValues) : null);
+      series.weekday.push(mean(valuesAt(weekdayDates, hour)));
+    }
+
+    // The most recent hour with a reading. Normally today's own current hour
+    // (a partial hour, but ~200 fuel readings at the default poll interval -
+    // plenty); if today has nothing yet, fall back to the newest previous day
+    // rather than showing an empty card, and let the caller surface that via
+    // `now.isToday === false`.
+    let nowEntry = null;
+    if (byDate.has(todayKey)) {
+      for (let hour = nowHour; hour >= 0; hour -= 1) {
+        const entry = entryAt(scope, todayKey, hour);
+        if (entry) {
+          nowEntry = { date: todayKey, hour, ...entry, isToday: true };
+          break;
+        }
+      }
+    }
+    if (!nowEntry && latestDate) {
+      const latestHours = byDate.get(latestDate);
+      for (const hour of [...latestHours.keys()].sort((a, b) => b - a)) {
+        const entry = entryAt(scope, latestDate, hour);
+        if (entry) {
+          nowEntry = { date: latestDate, hour, ...entry, isToday: latestDate === todayKey };
+          break;
+        }
+      }
+    }
+
+    const atHour = (arr) => (nowEntry ? arr[series.hours.indexOf(nowEntry.hour)] : null);
+    const typicalPct = atHour(series.typical);
+    const weekdayPct = atHour(series.weekday);
+
+    return {
+      now: nowEntry,
+      typical: {
+        availablePct: typicalPct,
+        delta: nowEntry && typicalPct != null ? nowEntry.pct - typicalPct : null,
+        days: typicalDates.length,
+        minPct: atHour(series.min),
+        maxPct: atHour(series.max),
+      },
+      weekday: {
+        iso: todayIsoWeekday,
+        name: WEEKDAY_NAMES[todayIsoWeekday],
+        availablePct: weekdayPct,
+        days: weekdayDates.length,
+      },
+      series,
+    };
+  };
+
+  return {
+    tz,
+    days,
+    today: todayKey,
+    scopes: { all: buildScope('all'), 92: buildScope('92'), 95: buildScope('95') },
+  };
+}
+
+// `now` is deliberately left out of the key: it changes on every request, so
+// including it would make this cache never hit at all. The 5-minute TTL is
+// what bounds how stale the "current" hour can be, exactly like every other
+// metric here.
+const getHourlyVsTypicalAllScopes = memoizeAsync(getHourlyVsTypicalUncached, {
+  ttlMs: METRICS_CACHE_TTL_MS,
+  keyFn: (regionId, { days, tz } = {}) => JSON.stringify([String(regionId), days, tz]),
+});
+
+async function getHourlyVsTypical(regionId, opts = {}) {
+  const fuelType = CORE_FUEL_TYPES.includes(opts.fuelType) ? opts.fuelType : 'all';
+  const all = await getHourlyVsTypicalAllScopes(regionId, opts);
+  return { tz: all.tz, days: all.days, today: all.today, fuelType, ...all.scopes[fuelType] };
+}
+
 // Moscow has used a fixed UTC+3 offset with no DST since 2014 - same
 // shortcut telegramPromoScheduler.js already relies on - so bucket
 // boundaries can be computed with plain epoch-ms arithmetic shifted by a
@@ -938,6 +1152,7 @@ module.exports = {
   getStationMetrics,
   getSingleStationMetrics,
   getHeatmap,
+  getHourlyVsTypical,
   getRecoveryTrend,
   computeOutages,
   // Shared with ingestService.js's incremental outage-tracking hook (see

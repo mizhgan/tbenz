@@ -7,6 +7,7 @@ import AvailabilityHeatmap from '../components/AvailabilityHeatmap.vue';
 import StationHighlightCards from '../components/StationHighlightCards.vue';
 import StationsTable from '../components/StationsTable.vue';
 import StationDetailModal from '../components/StationDetailModal.vue';
+import HourlyVsTypicalCard from '../components/HourlyVsTypicalCard.vue';
 import { useReportPeriod } from '../composables/useReportPeriod';
 import { useReportMetrics } from '../composables/useReportMetrics';
 import { useReportSummary } from '../composables/useReportSummary';
@@ -73,6 +74,7 @@ const {
   formatSignedPct,
   formatSignedMinutes,
   formatSignedCount,
+  formatArrow,
 } = useReportSummary({ stations, previousStations });
 
 const stationsSort = ref('best');
@@ -216,7 +218,7 @@ onMounted(async () => {
         <div class="kpi-label">Общая доступность</div>
         <div class="kpi-sublabel">АИ-92, АИ-95</div>
         <div v-if="availabilityDelta !== null" class="kpi-delta" :class="availabilityDelta >= 0 ? 'good' : 'bad'">
-          {{ availabilityDelta >= 0 ? '↑' : '↓' }} {{ formatSignedPct(availabilityDelta) }} к пред. периоду
+          {{ formatArrow(availabilityDelta) }} {{ formatSignedPct(availabilityDelta) }} к пред. периоду
         </div>
       </div>
       <div class="card kpi">
@@ -238,6 +240,8 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <HourlyVsTypicalCard :region-id="selectedRegionId" />
 
     <AvailabilityRecoveryChart
       :trend-buckets="trendBuckets"

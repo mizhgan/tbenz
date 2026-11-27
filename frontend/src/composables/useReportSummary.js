@@ -39,8 +39,19 @@ function summarize(stationList) {
 // prepending the sign here keeps the same unit-scaling these deltas'
 // non-delta siblings already use.
 function formatSignedPct(delta) {
+  // A change that rounds to zero must not print as "-0%": formatPct keeps no
+  // decimals, so |-0.4| still formats to "0" and the sign prefix alone made
+  // the card read "↓ -0% к пред. периоду".
+  if (Math.abs(delta) < 0.5) return formatPct(0);
   const sign = delta > 0 ? '+' : delta < 0 ? '-' : '';
   return `${sign}${formatPct(Math.abs(delta))}`;
+}
+
+// Matching arrow for the same rounding rule - '=' rather than a misleading
+// ↑/↓ when the delta is too small to show at formatPct's precision.
+function formatArrow(delta) {
+  if (Math.abs(delta) < 0.5) return '=';
+  return delta > 0 ? '↑' : '↓';
 }
 function formatSignedMinutes(delta) {
   const sign = delta > 0 ? '+' : delta < 0 ? '-' : '';
@@ -89,5 +100,6 @@ export function useReportSummary({ stations, previousStations }) {
     formatSignedPct,
     formatSignedMinutes,
     formatSignedCount,
+    formatArrow,
   };
 }
