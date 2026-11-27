@@ -1,9 +1,9 @@
 import http from './http';
 
 export const metricsApi = {
-  trend: (regionId, { from, to, bucketHours } = {}) =>
+  trend: (regionId, { from, to, axisTo, bucketHours } = {}) =>
     http
-      .get(`/regions/${regionId}/metrics/trend`, { params: { from, to, bucketHours } })
+      .get(`/regions/${regionId}/metrics/trend`, { params: { from, to, axisTo, bucketHours } })
       .then((r) => r.data),
   stations: (regionId, { from, to } = {}) =>
     http.get(`/regions/${regionId}/metrics/stations`, { params: { from, to } }).then((r) => r.data),
@@ -17,9 +17,9 @@ export const metricsApi = {
     http.get(`/regions/${regionId}/metrics/outages-profile`, { params: { from, to, tz } }).then((r) => r.data),
   dataHealth: (regionId, { from, to } = {}) =>
     http.get(`/regions/${regionId}/metrics/data-health`, { params: { from, to } }).then((r) => r.data),
-  recoveryTrend: (regionId, { from, to, bucketHours } = {}) =>
+  recoveryTrend: (regionId, { from, to, axisTo, bucketHours } = {}) =>
     http
-      .get(`/regions/${regionId}/metrics/recovery-trend`, { params: { from, to, bucketHours } })
+      .get(`/regions/${regionId}/metrics/recovery-trend`, { params: { from, to, axisTo, bucketHours } })
       .then((r) => r.data),
   trendForecast: (regionId, { from, to, bucketHours, bucketsAhead } = {}) =>
     http

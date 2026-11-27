@@ -16,6 +16,16 @@ function parseRange(query) {
   return parseRangeShared(query, { defaultRangeMs: DEFAULT_RANGE_MS, maxRangeMs: MAX_RANGE_MS });
 }
 
+// Optional end of the chart's x-axis, separate from the data range: a
+// calendar period that hasn't finished ("Сегодня") still draws its full
+// width, with the remaining time empty.
+function parseAxisTo(query) {
+  if (query.axisTo === undefined) return null;
+  const parsed = new Date(query.axisTo);
+  if (Number.isNaN(parsed.getTime())) throw new HttpError(400, 'Invalid "axisTo" timestamp');
+  return parsed;
+}
+
 function parseBucketHours(query) {
   if (query.bucketHours === undefined) return 24;
   const hours = Number(query.bucketHours);
@@ -36,7 +46,8 @@ const getTrend = asyncHandler(async (req, res) => {
   const { from, to } = parseRange(req.query);
   const bucketHours = parseBucketHours(req.query);
   const tz = req.query.tz || undefined;
-  const buckets = await metricsService.getAvailabilityTrend(regionId, { from, to, bucketHours, tz });
+  const axisTo = parseAxisTo(req.query);
+  const buckets = await metricsService.getAvailabilityTrend(regionId, { from, to, axisTo, bucketHours, tz });
   res.set('Cache-Control', METRICS_MAX_AGE);
   res.json({ from, to, bucketHours, buckets });
 });
@@ -62,7 +73,8 @@ const getRecoveryTrend = asyncHandler(async (req, res) => {
   const regionId = parseObjectIdParam(req, 'id');
   const { from, to } = parseRange(req.query);
   const bucketHours = parseBucketHours(req.query);
-  const buckets = await metricsService.getRecoveryTrend(regionId, { from, to, bucketHours });
+  const axisTo = parseAxisTo(req.query);
+  const buckets = await metricsService.getRecoveryTrend(regionId, { from, to, axisTo, bucketHours });
   res.set('Cache-Control', METRICS_MAX_AGE);
   res.json({ from, to, bucketHours, buckets });
 });

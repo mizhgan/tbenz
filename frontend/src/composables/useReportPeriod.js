@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { presetRange, previousRangeFor, PERIOD_LABELS } from '../utils/reportPeriods';
+import { presetRange, previousRangeFor, periodEndFor, PERIOD_LABELS } from '../utils/reportPeriods';
 
 function msToLocalInputValue(ms) {
   const d = new Date(ms);
@@ -76,6 +76,13 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
   const bucketHours = computed(() => pickBucketHours(toMs.value - fromMs.value));
 
   const presetLabel = computed(() => (presetKey.value ? PERIOD_LABELS[presetKey.value] : 'Свой период'));
+
+  // The end of the *period* as opposed to the end of the data: for an
+  // unfinished calendar preset ("Сегодня" at 15:00) the charts still draw the
+  // whole day, leaving the remaining hours empty. null means "no padding" -
+  // rolling windows and custom ranges already end at their own last moment.
+  const axisToMs = computed(() => (presetKey.value ? periodEndFor(presetKey.value, fromMs.value) : null));
+  const axisToIso = computed(() => (axisToMs.value ? new Date(axisToMs.value).toISOString() : null));
   // Only calendar presets get the "period isn't over yet" note - a rolling
   // window's half-buckets at both ends are inherent to it, not news.
   const incompleteNote = computed(() => {
@@ -154,6 +161,7 @@ export function useReportPeriod({ onChange, initialPresetKey = null, initialFrom
     toInput,
     presetKey,
     presetLabel,
+    axisToIso,
     incompleteNote,
     setPreset,
     formatRuDateTime,

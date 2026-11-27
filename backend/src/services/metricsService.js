@@ -14,8 +14,8 @@ const DEFAULT_TZ = 'Europe/Moscow';
 // same range/regionId repeats.
 const METRICS_CACHE_TTL_MS = 5 * 60 * 1000;
 
-function rangeKey(regionId, { from, to, bucketHours, tz } = {}) {
-  return JSON.stringify([String(regionId), from?.toISOString(), to?.toISOString(), bucketHours, tz]);
+function rangeKey(regionId, { from, to, axisTo, bucketHours, tz } = {}) {
+  return JSON.stringify([String(regionId), from?.toISOString(), to?.toISOString(), axisTo?.toISOString() ?? null, bucketHours, tz]);
 }
 
 function buildMatch(regionId, from, to) {
@@ -345,7 +345,7 @@ const getCurrentSnapshot = memoizeAsync(getCurrentSnapshotUncached, {
 /**
  * Region-wide availability trend, bucketed into fixed-size time windows.
  */
-async function getAvailabilityTrendUncached(regionId, { from, to, bucketHours = 24, tz = DEFAULT_TZ }) {
+async function getAvailabilityTrendUncached(regionId, { from, to, axisTo = null, bucketHours = 24, tz = DEFAULT_TZ }) {
   const match = buildMatch(regionId, from, to);
   const unit = bucketHours >= 24 && bucketHours % 24 === 0 ? 'day' : 'hour';
   const binSize = unit === 'day' ? bucketHours / 24 : bucketHours;
@@ -377,7 +377,13 @@ async function getAvailabilityTrendUncached(regionId, { from, to, bucketHours = 
   // Fills every expected boundary, not just ones $group actually returned -
   // see enumerateBucketStarts' own doc comment for why (keeps this chart's
   // bucket count in sync with getRecoveryTrend's own).
-  return enumerateBucketStarts(bounds.min, new Date(bounds.max.getTime() + 1), unit, binSize).map((bucketStart) => {
+  //
+  // Ends at `axisTo` when given (a calendar period's own end, e.g. tonight's
+  // midnight for "Сегодня") instead of at the last data point, so the chart's
+  // x-axis covers the whole selected period and an unfinished one is drawn
+  // with its remaining time empty rather than squeezed to "now".
+  const enumTo = axisTo && axisTo > bounds.max ? axisTo : new Date(bounds.max.getTime() + 1);
+  return enumerateBucketStarts(bounds.min, enumTo, unit, binSize).map((bucketStart) => {
     const row = rowByBucketStartMs.get(bucketStart.getTime());
     const counts = row || { total: 0, available: 0, maybeAvailable: 0, notAvailable: 0, noData: 0 };
     return {
@@ -1088,7 +1094,7 @@ async function getSnapshotDataBounds(match) {
  * availability chart itself switches to - both read as "this chart is
  * broken" even though the underlying data was correct.
  */
-async function getRecoveryTrendUncached(regionId, { from, to, bucketHours = 24, tz = DEFAULT_TZ }) {
+async function getRecoveryTrendUncached(regionId, { from, to, axisTo = null, bucketHours = 24, tz = DEFAULT_TZ }) {
   const unit = bucketHours >= 24 && bucketHours % 24 === 0 ? 'day' : 'hour';
   const binSize = unit === 'day' ? bucketHours / 24 : bucketHours;
 
@@ -1129,7 +1135,10 @@ async function getRecoveryTrendUncached(regionId, { from, to, bucketHours = 24, 
   // exceptional case) - see enumerateBucketStarts' own doc comment for why
   // this keeps this chart's bucket count in sync with getAvailabilityTrend's
   // own, so the two line up on the reports page instead of drifting apart.
-  return enumerateBucketStarts(bounds.min, new Date(bounds.max.getTime() + 1), unit, binSize).map((bucketStart) => {
+  // Same `axisTo` handling as that function, so an unfinished calendar
+  // period leaves the same empty stretch on both charts.
+  const enumTo = axisTo && axisTo > bounds.max ? axisTo : new Date(bounds.max.getTime() + 1);
+  return enumerateBucketStarts(bounds.min, enumTo, unit, binSize).map((bucketStart) => {
     const row = rowByBucketStartMs.get(bucketStart.getTime());
     return {
       bucketStart,

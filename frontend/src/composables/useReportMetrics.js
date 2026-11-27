@@ -20,7 +20,7 @@ function describeFailure(result) {
  * its own reportCard.resetReportCard, since a stale preview from a previous
  * region/period would be misleading once the underlying data has moved on.
  */
-export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucketHours, initialRegionId, onBeforeLoad }) {
+export function useReportMetrics({ fromIso, toIso, axisToIso, prevFromIso, prevToIso, bucketHours, initialRegionId, onBeforeLoad }) {
   const regions = ref([]);
   const selectedRegionId = ref(initialRegionId || '');
   const loading = ref(false);
@@ -116,11 +116,11 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
       dataHealthResult,
       previousTrendResult,
     ] = await Promise.allSettled([
-        metricsApi.trend(regionId, { from, to, bucketHours: bucketHours.value }),
+        metricsApi.trend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value }),
         metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value }),
         metricsApi.stations(regionId, { from, to }),
         metricsApi.heatmap(regionId, { from, to }),
-        metricsApi.recoveryTrend(regionId, { from, to, bucketHours: bucketHours.value }),
+        metricsApi.recoveryTrend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value }),
         // Purely for the KPI cards' own "vs previous period" delta - a
         // failure here shouldn't surface as a visible page error for what's a
         // secondary, non-essential comparison; previousStations just stays

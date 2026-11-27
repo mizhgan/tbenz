@@ -46,6 +46,7 @@ const {
   prevFromIso,
   prevToIso,
   bucketHours,
+  axisToIso,
   fromInput,
   toInput,
   presetKey,
@@ -87,6 +88,7 @@ const {
 } = useReportMetrics({
   fromIso,
   toIso,
+  axisToIso,
   prevFromIso,
   prevToIso,
   bucketHours,
@@ -313,6 +315,8 @@ onMounted(async () => {
     <AvailabilityRecoveryChart
       :trend-buckets="trendBuckets"
       :previous-trend-buckets="previousTrendBuckets"
+      :period-from-iso="fromIso"
+      :previous-from-iso="prevFromIso"
       :incomplete-note="incompleteNote"
       :recovery-buckets="recoveryTrendBuckets"
       :bucket-hours="bucketHours"

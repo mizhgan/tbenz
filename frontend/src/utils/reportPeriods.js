@@ -86,6 +86,24 @@ export function presetRange(key, nowMs = Date.now()) {
 }
 
 /**
+ * Where an unfinished calendar period ends - the chart draws up to here even
+ * though data only exists up to "now". null for periods that don't need it
+ * (closed calendar presets and rolling windows end where their data ends).
+ */
+export function periodEndFor(key, fromMs) {
+  switch (key) {
+    case 'today':
+      return fromMs + DAY_MS;
+    case 'thisWeek':
+      return fromMs + 7 * DAY_MS;
+    case 'thisMonth':
+      return mskNextMonthStart(fromMs);
+    default:
+      return null;
+  }
+}
+
+/**
  * The range to compare the selected one against.
  *
  * For a closed period that's simply the same length immediately before it.

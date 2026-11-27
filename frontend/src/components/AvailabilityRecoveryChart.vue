@@ -23,6 +23,10 @@ const props = defineProps({
   // Same span, immediately before the selected one - drawn as an optional
   // dashed overlay (see showPrevious below).
   previousTrendBuckets: { type: Array, default: () => [] },
+  // Selected period's start, and the previous period's start - used to place
+  // the overlay by "position inside the period" (see previousAligned).
+  periodFromIso: { type: String, default: '' },
+  previousFromIso: { type: String, default: '' },
   // Shown under the trend chart when the period hasn't finished yet, so the
   // final (partial) point isn't read as a real drop.
   incompleteNote: { type: String, default: '' },
@@ -63,18 +67,28 @@ const previousAligned = computed(() => {
   const aligned = current.map(() => null);
   const previous = props.previousTrendBuckets;
   if (current.length < 2 || !previous.length) return aligned;
+  if (!props.periodFromIso || !props.previousFromIso) return aligned;
 
   const firstMs = new Date(current[0].bucketStart).getTime();
   const lastMs = new Date(current[current.length - 1].bucketStart).getTime();
   const bucketMs = (lastMs - firstMs) / (current.length - 1);
   if (!bucketMs) return aligned;
 
-  // Where the previous period would start if it were drawn on this same axis
-  // shifted one period to the left.
-  const shiftedStartMs = firstMs - (lastMs - firstMs + bucketMs);
+  // Each previous bucket goes where its "same point inside the period" would
+  // be - e.g. last Tuesday 09:00 sits at this Tuesday 09:00. That's the only
+  // mapping that works for every preset: rolling windows, weeks and months
+  // (which aren't even the same length as their neighbours - October vs
+  // November), and the 90-day case whose previous period is only partially
+  // covered by data.
+  //
+  // Both periods' first buckets are truncated to their own bucket boundary,
+  // so the same truncation offset (period start -> first bucket) is applied
+  // to the previous start to keep index 0 aligned on both sides.
+  const truncationMs = firstMs - new Date(props.periodFromIso).getTime();
+  const previousAxisStartMs = new Date(props.previousFromIso).getTime() + truncationMs;
   for (const bucket of previous) {
     if (bucket.availablePct === null || bucket.availablePct === undefined) continue;
-    const index = Math.round((new Date(bucket.bucketStart).getTime() - shiftedStartMs) / bucketMs);
+    const index = Math.round((new Date(bucket.bucketStart).getTime() - previousAxisStartMs) / bucketMs);
     if (index >= 0 && index < aligned.length) {
       aligned[index] = { pct: bucket.availablePct, bucketStart: bucket.bucketStart };
     }
