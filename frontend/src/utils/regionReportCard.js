@@ -94,6 +94,58 @@ function bucketTickLabels(buckets) {
   });
 }
 
+// Report-length periods are usually polled hourly, so a 7-day chart has 168
+// buckets - date-only labels then repeat ("21.11", "21.11"), which said
+// nothing about *when* in the day the dips happened (reported live: "не
+// понятно, ночью был провал или когда"). Sub-daily buckets are therefore
+// labelled with midnight dates plus, if they fit, 06:00/12:00/18:00 times.
+function medianBucketMs(buckets) {
+  if (buckets.length < 2) return 0;
+  const gaps = [];
+  for (let i = 1; i < buckets.length; i += 1) {
+    gaps.push(new Date(buckets[i].bucketStart).getTime() - new Date(buckets[i - 1].bucketStart).getTime());
+  }
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/**
+ * Tick list for sub-daily buckets, as [{index, label}]: midnight gets the
+ * date (the day anchor), 06/12/18 get their own time. Tries the densest
+ * granularity that still fits `perBucketWidth` without collisions, so a
+ * 3-day view gets four ticks a day while a 7-day one falls back to
+ * midnight+noon only. Returns [] when even that doesn't fit (a 90-day
+ * hourly view), leaving the caller free to skip labels entirely.
+ */
+function subDailyTicks(ctx, buckets, perBucketWidth) {
+  for (const hours of [[0, 6, 12, 18], [0, 12], [0]]) {
+    const ticks = [];
+    for (let i = 0; i < buckets.length; i += 1) {
+      const d = new Date(buckets[i].bucketStart);
+      const hour = d.getHours();
+      if (!hours.includes(hour)) continue;
+      ticks.push({
+        index: i,
+        label:
+          hour === 0
+            ? d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
+            : `${String(hour).padStart(2, '0')}:00`,
+      });
+    }
+    if (ticks.length < 2) continue;
+    let fits = true;
+    for (let k = 1; k < ticks.length; k += 1) {
+      const gapPx = (ticks[k].index - ticks[k - 1].index) * perBucketWidth;
+      if (gapPx < ctx.measureText(ticks[k].label).width + 18) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits) return ticks;
+  }
+  return [];
+}
+
 // How many buckets to skip between labels so the widest one in `labels`
 // never collides with its neighbor, given each bucket only has
 // `perBucketWidth` px of its own (bar+gap, or point spacing). Exposed
@@ -143,6 +195,9 @@ function drawStackedTrend(ctx, trendBuckets, x, y, width, height, draw) {
   ctx.lineTo(x + width, y + height);
   ctx.stroke();
 
+  const bucketMs = medianBucketMs(trendBuckets);
+  const subDaily = bucketMs > 0 && bucketMs < 12 * 3600 * 1000;
+
   const avail = fillGaps(trendBuckets.map((b) => b.availablePct));
   const maybe = fillGaps(trendBuckets.map((b) => b.maybeAvailablePct));
   const notAvail = fillGaps(trendBuckets.map((b) => b.notAvailablePct));
@@ -182,9 +237,19 @@ function drawStackedTrend(ctx, trendBuckets, x, y, width, height, draw) {
   // xAt(i) - see drawBucketAxisLabels's own doc comment for why.
   const axisFont = '14px -apple-system, "Segoe UI", Roboto, sans-serif';
   ctx.font = axisFont;
-  const tickLabels = bucketTickLabels(trendBuckets);
-  const tickStep = computeLabelStep(ctx, tickLabels, xStep);
-  drawBucketAxisLabels(ctx, trendBuckets, tickLabels, xAt, tickStep, y + height + 20, x, width, axisFont);
+  const axisY = y + height + 20;
+  if (subDaily) {
+    ctx.fillStyle = '#94a3b8';
+    for (const tick of subDailyTicks(ctx, trendBuckets, xStep)) {
+      const labelWidth = ctx.measureText(tick.label).width;
+      const clampedX = Math.min(Math.max(xAt(tick.index) - labelWidth / 2, x), x + width - labelWidth);
+      ctx.fillText(tick.label, clampedX, axisY);
+    }
+  } else {
+    const tickLabels = bucketTickLabels(trendBuckets);
+    const tickStep = computeLabelStep(ctx, tickLabels, xStep);
+    drawBucketAxisLabels(ctx, trendBuckets, tickLabels, xAt, tickStep, axisY, x, width, axisFont);
+  }
 }
 
 // Simple bar chart for average recovery time per bucket - same underlying
@@ -231,6 +296,9 @@ function drawRecoveryBars(ctx, buckets, x, y, width, height, draw) {
   ctx.lineTo(x + width, y + height);
   ctx.stroke();
 
+  const bucketMs = medianBucketMs(buckets);
+  const subDaily = bucketMs > 0 && bucketMs < 12 * 3600 * 1000;
+
   ctx.textAlign = 'center';
   buckets.forEach((b, i) => {
     // A gap-filled bucket (no recovered outage that period) draws no bar at
@@ -252,7 +320,17 @@ function drawRecoveryBars(ctx, buckets, x, y, width, height, draw) {
   });
   ctx.textAlign = 'left';
 
-  drawBucketAxisLabels(ctx, buckets, tickLabels, xAt, step, y + height + 20, x, width, axisFont);
+  if (subDaily) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    for (const tick of subDailyTicks(ctx, buckets, perBucketWidth)) {
+      const labelWidth = ctx.measureText(tick.label).width;
+      const clampedX = Math.min(Math.max(xAt(tick.index) - labelWidth / 2, x), x + width - labelWidth);
+      ctx.fillText(tick.label, clampedX, y + height + 20);
+    }
+  } else {
+    drawBucketAxisLabels(ctx, buckets, tickLabels, xAt, step, y + height + 20, x, width, axisFont);
+  }
 }
 
 /**
