@@ -104,7 +104,7 @@ function renderChart() {
   const dark = isDarkTheme();
   const tickColor = dark ? '#94a3b8' : '#4b5563';
   const gridColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(107, 114, 128, 0.12)';
-  const typicalColor = dark ? '#94a3b8' : '#9ca3af';
+  const typicalColor = dark ? '#94a3b8' : '#6b7280';
   const bandColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(107, 114, 128, 0.14)';
   const todayColor = dark ? '#60a5fa' : '#2563eb';
   const weekdayColor = dark ? '#c4b5fd' : '#8b5cf6';
@@ -509,7 +509,7 @@ onBeforeUnmount(() => {
 [data-theme='dark'] .headline-sub,
 [data-theme='dark'] .chart-legend,
 [data-theme='dark'] .hourly-loading {
-  color: #9ca3af;
+  color: #94a3b8;
 }
 
 [data-theme='dark'] .headline-delta.good {

@@ -955,7 +955,7 @@ onBeforeUnmount(() => {
 
 :deep(.popup-ribbon-label) {
   flex: 0 0 34px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: #475569;
 }
@@ -975,14 +975,14 @@ onBeforeUnmount(() => {
 
 :deep(.popup-ribbon-hint) {
   margin-top: 2px;
-  font-size: 10px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: #64748b;
   text-align: right;
 }
 
 :deep(.popup-ribbon-empty) {
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: #64748b;
   padding: 4px 0;
 }
 
@@ -1014,7 +1014,7 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: #667;
   margin-bottom: 8px;
 }
@@ -1171,7 +1171,7 @@ onBeforeUnmount(() => {
 
 .brand-filter-badge {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: #1d4ed8;
 }
 
@@ -1290,6 +1290,6 @@ onBeforeUnmount(() => {
 
 [data-theme='dark'] .popup-ribbon-hint,
 [data-theme='dark'] .popup-ribbon-empty {
-  color: #64748b;
+  color: #94a3b8;
 }
 </style>

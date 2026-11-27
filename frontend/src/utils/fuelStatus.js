@@ -28,7 +28,7 @@ export const STATUS_META = {
   available: { label: 'Есть', color: '#16a34a' },
   maybe_available: { label: 'Возможно есть', color: '#d97706' },
   not_available: { label: 'Нет', color: '#dc2626' },
-  no_data: { label: 'Нет данных', color: '#9ca3af' },
+  no_data: { label: 'Нет данных', color: '#64748b' },
 };
 
 export function statusMeta(status) {

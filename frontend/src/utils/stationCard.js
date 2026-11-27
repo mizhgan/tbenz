@@ -44,7 +44,7 @@ function layoutCard(ctx, { station, reliability, forecast, history }, draw) {
   ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
   const generatedLabel = formatDateTime(new Date());
   if (draw) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     const generatedWidth = ctx.measureText(generatedLabel).width;
     ctx.fillText(generatedLabel, PADDING + contentWidth - generatedWidth, y);
   }
@@ -252,7 +252,7 @@ function layoutCard(ctx, { station, reliability, forecast, history }, draw) {
     // ribbon - positioned by percentage along the range, not tied to
     // segment edges (segments follow real poll timestamps, not midnight).
     if (draw) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
       let d = nextMoscowMidnight(rangeStart);
       while (d.getTime() < rangeEnd) {
@@ -278,7 +278,7 @@ function layoutCard(ctx, { station, reliability, forecast, history }, draw) {
     ctx.moveTo(PADDING, footerY - 32);
     ctx.lineTo(PADDING + contentWidth, footerY - 32);
     ctx.stroke();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '22px -apple-system, "Segoe UI", Roboto, sans-serif';
     const snapshotLabel = station.polledAt
       ? `Снимок на момент: ${formatDateTime(station.polledAt)}`

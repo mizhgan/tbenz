@@ -56,6 +56,11 @@ export function useReportMetrics({
   const heatmapCells = ref([]);
   const recoveryTrendBuckets = ref([]);
   const outagesProfile = ref(null);
+  // Same profile for the comparison period - the KPI's "отключений за
+  // период" reads its total from here rather than summing per-station
+  // counts, which were computed on a different basis (outage end vs start)
+  // and could disagree with the "Отключения" card right below it.
+  const previousOutagesProfile = ref(null);
   const dataHealth = ref(null);
 
   const sectionErrors = ref({
@@ -140,6 +145,7 @@ export function useReportMetrics({
       outagesProfileResult,
       dataHealthResult,
       previousTrendResult,
+      previousOutagesProfileResult,
     ] = await Promise.allSettled([
         metricsApi.trend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value, signal }),
         metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value, signal }),
@@ -159,6 +165,7 @@ export function useReportMetrics({
         // doesn't describe the fuel situation but whether to trust it.
         metricsApi.dataHealth(regionId, { from, to, signal }),
         metricsApi.trend(regionId, { from: prevFullFrom, to: prevFullTo, bucketHours: bucketHours.value, signal }),
+        metricsApi.outagesProfile(regionId, { from: prevFrom, to: prevTo, signal }),
       ]);
 
     if (myToken !== requestToken) return; // superseded by a newer call (its requests were aborted) - discard
@@ -208,6 +215,9 @@ export function useReportMetrics({
     // Failure is non-essential: the overlay simply doesn't render.
     previousTrendBuckets.value = previousTrendResult.status === 'fulfilled' ? previousTrendResult.value.buckets : [];
 
+    previousOutagesProfile.value =
+      previousOutagesProfileResult.status === 'fulfilled' ? previousOutagesProfileResult.value : null;
+
     if (outagesProfileResult.status === 'fulfilled') {
       outagesProfile.value = outagesProfileResult.value;
       sectionErrors.value.outagesProfile = '';
@@ -241,6 +251,7 @@ export function useReportMetrics({
     heatmapCells,
     recoveryTrendBuckets,
     outagesProfile,
+    previousOutagesProfile,
     dataHealth,
     sectionErrors,
     loadRegions,

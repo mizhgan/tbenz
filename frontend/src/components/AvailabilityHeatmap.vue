@@ -146,7 +146,7 @@ function tooltipFor(weekday, hour) {
 }
 
 .hour-label {
-  font-size: 10px;
+  font-size: 12px;
   color: #667;
   text-align: center;
 }
@@ -179,12 +179,12 @@ function tooltipFor(weekday, hour) {
 }
 
 .legend-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #667;
 }
 
 .legend-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: #889;
 }
 

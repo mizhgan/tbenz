@@ -355,7 +355,7 @@ onMounted(loadSourcesAndAll);
 
 .source-tag {
   display: inline-block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -432,7 +432,7 @@ onMounted(loadSourcesAndAll);
 }
 
 .muted {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 /* Each entry gets its own visually distinct surface (background + left

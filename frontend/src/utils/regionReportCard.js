@@ -163,7 +163,7 @@ function computeLabelStep(ctx, labels, perBucketWidth) {
 
 // `xAt(i)` should return bucket i's own x-CENTER (matching how the caller
 // already positions its bars/points).
-function drawBucketAxisLabels(ctx, buckets, labels, xAt, step, y, chartX, chartWidth, font, color = '#94a3b8') {
+function drawBucketAxisLabels(ctx, buckets, labels, xAt, step, y, chartX, chartWidth, font, color = '#64748b') {
   if (buckets.length < 2) return;
   ctx.font = font;
   ctx.fillStyle = color;
@@ -240,7 +240,7 @@ function drawStackedTrend(ctx, trendBuckets, x, y, width, height, draw) {
   ctx.font = axisFont;
   const axisY = y + height + 20;
   if (subDaily) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     for (const tick of subDailyTicks(ctx, trendBuckets, xStep)) {
       const labelWidth = ctx.measureText(tick.label).width;
       const clampedX = Math.min(Math.max(xAt(tick.index) - labelWidth / 2, x), x + width - labelWidth);
@@ -323,7 +323,7 @@ function drawRecoveryBars(ctx, buckets, x, y, width, height, draw) {
 
   if (subDaily) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     for (const tick of subDailyTicks(ctx, buckets, perBucketWidth)) {
       const labelWidth = ctx.measureText(tick.label).width;
       const clampedX = Math.min(Math.max(xAt(tick.index) - labelWidth / 2, x), x + width - labelWidth);
@@ -362,7 +362,7 @@ function drawHourlyVsTypical(ctx, hourly, x, y, width, height, draw) {
       ctx.lineTo(plotX + plotWidth, toY(pct));
       ctx.stroke();
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       const label = `${pct}%`;
       const labelWidth = ctx.measureText(label).width;
       ctx.fillText(label, plotX - labelWidth - 8, toY(pct) + 5);
@@ -421,7 +421,7 @@ function drawHourlyVsTypical(ctx, hourly, x, y, width, height, draw) {
     }
   };
 
-  drawSeries(series.typical, { color: '#9ca3af', lineWidth: 2, dash: [6, 4] });
+  drawSeries(series.typical, { color: '#64748b', lineWidth: 2, dash: [6, 4] });
   if (hourly.weekday.days >= 2) {
     drawSeries(series.weekday, { color: '#8b5cf6', lineWidth: 2, dash: [2, 3] });
   }
@@ -440,7 +440,7 @@ function drawHourlyVsTypical(ctx, hourly, x, y, width, height, draw) {
   }
 
   if (draw) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '14px -apple-system, "Segoe UI", Roboto, sans-serif';
     for (let hour = 0; hour < 24; hour += 3) {
       const label = `${String(hour).padStart(2, '0')}:00`;
@@ -473,7 +473,7 @@ function layoutCard(
   ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
   const rangeLabel = formatDateRange(from, to);
   if (draw) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     const rangeWidth = ctx.measureText(rangeLabel).width;
     ctx.fillText(rangeLabel, PADDING + contentWidth - rangeWidth, y);
   }
@@ -538,7 +538,7 @@ function layoutCard(
       ctx.fillText(tile.label, tx + kpiWidth / 2, y + 84);
 
       if (tile.sublabel) {
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = '#64748b';
         ctx.font = '15px -apple-system, "Segoe UI", Roboto, sans-serif';
         ctx.fillText(tile.sublabel, tx + kpiWidth / 2, y + 106);
       }
@@ -559,7 +559,7 @@ function layoutCard(
       ctx.font = '600 28px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(title, PADDING, y);
       const titleWidth = ctx.measureText(title).width;
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(' (АИ-92, АИ-95)', PADDING + titleWidth, y);
     }
@@ -572,7 +572,7 @@ function layoutCard(
       ctx.fillText(valueText, PADDING, y);
       const valueWidth = ctx.measureText(valueText).width;
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(`сейчас, ${String(hv.now.hour).padStart(2, '0')}:00`, PADDING + valueWidth + 12, y);
 
@@ -620,7 +620,7 @@ function layoutCard(
     ctx.font = '600 28px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillText('Динамика доступности', PADDING, y);
     const titleWidth = ctx.measureText('Динамика доступности').width;
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillText(' (АИ-92, АИ-95)', PADDING + titleWidth, y);
   }
@@ -653,7 +653,7 @@ function layoutCard(
     y += 40;
   } else {
     if (draw) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText('Недостаточно данных для графика', PADDING, y + 20);
     }
@@ -675,7 +675,7 @@ function layoutCard(
   }
   y += 26;
   if (draw) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillText('АИ-92, АИ-95', PADDING, y);
   }
@@ -702,7 +702,7 @@ function layoutCard(
     y += 40;
   } else {
     if (draw) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#64748b';
       ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText('За период не было отключений с восстановлением', PADDING, y + 20);
     }
@@ -783,7 +783,7 @@ function layoutCard(
         }
         y += ribbonHeight + 16;
         if (draw) {
-          ctx.fillStyle = '#94a3b8';
+          ctx.fillStyle = '#64748b';
           ctx.font = '15px -apple-system, "Segoe UI", Roboto, sans-serif';
           const dayTicks = [];
           let d = nextMoscowMidnight(rangeStart);
@@ -825,7 +825,7 @@ function layoutCard(
     ctx.moveTo(PADDING, footerY - 32);
     ctx.lineTo(PADDING + contentWidth, footerY - 32);
     ctx.stroke();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '22px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillText(rangeLabel, PADDING, footerY);
     ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './store/auth';
 import { useMapBasemapStore, BASEMAP_STYLES } from './store/mapBasemap';
@@ -48,6 +48,35 @@ watch(
 // padding.
 const isFullBleed = computed(() => route.name === 'map');
 
+// Mobile navigation drawer. Below 900px the nav links no longer sit in the
+// header (ten of them stacked there ate a third of a phone screen, see
+// main.css) - a burger opens them as an overlay panel instead, closed on
+// navigation, on Escape and on an outside click.
+const navOpen = ref(false);
+watch(() => route.fullPath, () => {
+  navOpen.value = false;
+});
+
+function onDocumentClick(event) {
+  if (!navOpen.value) return;
+  const header = event.target.closest('.topbar');
+  if (!header) navOpen.value = false;
+}
+
+function onDocumentKeydown(event) {
+  if (event.key === 'Escape') navOpen.value = false;
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener('keydown', onDocumentKeydown);
+});
+
 onMounted(() => {
   // Locally cached role can be stale (pre-role token, or a role change made
   // elsewhere) - refresh it from the backend once on load.
@@ -69,7 +98,7 @@ function handleLogout() {
         <span class="brand__line">⛽ Топливо —</span>
         <span class="brand__line">Мониторинг</span>
       </div>
-      <nav class="nav">
+      <nav id="main-nav" class="nav" :class="{ 'nav--open': navOpen }">
         <router-link v-if="auth.isAdmin" to="/regions">Районы</router-link>
         <router-link to="/map">Карта</router-link>
         <router-link to="/reports">Отчёты</router-link>
@@ -105,6 +134,17 @@ function handleLogout() {
           <router-link v-else to="/login">Войти</router-link>
         </div>
         <div class="user__controls">
+          <button
+            type="button"
+            class="icon-toggle nav-toggle"
+            :aria-expanded="navOpen ? 'true' : 'false'"
+            aria-controls="main-nav"
+            aria-label="Меню"
+            :title="navOpen ? 'Закрыть меню' : 'Открыть меню'"
+            @click="navOpen = !navOpen"
+          >
+            {{ navOpen ? '✕' : '☰' }}
+          </button>
           <button
             type="button"
             class="icon-toggle icon-toggle--basemap"

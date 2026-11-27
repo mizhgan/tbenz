@@ -192,8 +192,8 @@ onBeforeUnmount(() => {
         <h3>Сколько длятся</h3>
         <p class="chart-note">
           Медиана {{ formatMinutes(profile.medianMinutes) }}
-          <template v-if="profile.p90Minutes !== null">· 90% короче {{ formatMinutes(profile.p90Minutes) }}</template>
-          <template v-if="profile.maxMinutes !== null">· максимум {{ formatMinutes(profile.maxMinutes) }}</template>
+          <template v-if="profile.p90Minutes !== null"> · 90% короче {{ formatMinutes(profile.p90Minutes) }}</template>
+          <template v-if="profile.maxMinutes !== null"> · максимум {{ formatMinutes(profile.maxMinutes) }}</template>
         </p>
         <div class="chart-wrap">
           <canvas ref="durationCanvasRef"></canvas>
@@ -253,7 +253,7 @@ onBeforeUnmount(() => {
 
 [data-theme='dark'] .chart-note,
 [data-theme='dark'] .outages-total {
-  color: #9ca3af;
+  color: #94a3b8;
 }
 
 @media (max-width: 860px) {

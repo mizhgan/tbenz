@@ -45,7 +45,7 @@ function layoutCard(ctx, { regionName, mapCanvas, counts, stationCount, availabl
   ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
   const tsLabel = formatDateTime(generatedAt);
   if (draw) {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     const tsWidth = ctx.measureText(tsLabel).width;
     ctx.fillText(tsLabel, PADDING + contentWidth - tsWidth, y);
   }
@@ -165,7 +165,7 @@ function layoutCard(ctx, { regionName, mapCanvas, counts, stationCount, availabl
     ctx.moveTo(PADDING, footerY - 32);
     ctx.lineTo(PADDING + contentWidth, footerY - 32);
     ctx.stroke();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#64748b';
     ctx.font = '22px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillText(tsLabel, PADDING, footerY);
     ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';

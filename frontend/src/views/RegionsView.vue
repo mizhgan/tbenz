@@ -378,7 +378,7 @@ onBeforeUnmount(() => {
 }
 
 .hint.small {
-  font-size: 11px;
+  font-size: 12px;
   color: #64748b;
 }
 
@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
 }
 
 .log-link {
-  font-size: 11px;
+  font-size: 12px;
   color: #2563eb;
   padding: 0;
 }

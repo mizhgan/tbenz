@@ -68,11 +68,21 @@ function formatSignedCount(delta) {
  * delta instead of a bare number with no sense of whether that's an
  * improvement.
  */
-export function useReportSummary({ stations, previousStations }) {
-  const summary = computed(() => summarize(stations.value));
+export function useReportSummary({ stations, previousStations, outagesProfile, previousOutagesProfile }) {
+  // The KPI's outage count comes from the same StationOutage query the
+  // "Отключения" card uses (outages that *started* in the period), so the
+  // two numbers on one page can't disagree. Per-station metrics count by
+  // outage end instead - a defensible definition for a single station's own
+  // recovery stats, but not the one to headline the period with.
+  function withProfileOutages(base, profile) {
+    const total = profile.value?.total;
+    return typeof total === 'number' ? { ...base, totalOutages: total } : base;
+  }
+
+  const summary = computed(() => withProfileOutages(summarize(stations.value), outagesProfile));
   // Only ever read for the KPI cards' own delta line below - not otherwise
   // exposed (no "previous period" table/section of its own).
-  const previousSummary = computed(() => summarize(previousStations.value));
+  const previousSummary = computed(() => withProfileOutages(summarize(previousStations.value), previousOutagesProfile));
 
   // null when either side has no comparable data (a period with zero known
   // polls, or the previous period predating the region's own history) - the

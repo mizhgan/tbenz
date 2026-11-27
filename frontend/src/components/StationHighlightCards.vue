@@ -106,7 +106,7 @@ const emit = defineEmits(['select']);
 }
 
 .station-link:disabled {
-  color: #94a3b8;
+  color: #64748b;
   cursor: default;
 }
 
@@ -134,7 +134,7 @@ const emit = defineEmits(['select']);
 }
 
 .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #64748b;
 }
 

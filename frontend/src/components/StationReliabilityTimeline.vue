@@ -207,7 +207,7 @@ watch(() => [props.stationId, props.from, props.to], load);
   height: 16px;
   margin-top: 4px;
   margin-left: 52px;
-  font-size: 10px;
+  font-size: 12px;
   color: #64748b;
 }
 
@@ -218,7 +218,7 @@ watch(() => [props.stationId, props.from, props.to], load);
 }
 
 .hint.small {
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 6px;
 }
 

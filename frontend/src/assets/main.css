@@ -48,6 +48,12 @@ body {
    has real room regardless of how wide brand/.user's content is that
    day). */
 .topbar {
+  /* Anchors the mobile nav drawer, which drops out of the header. The
+     z-index has to clear Leaflet's own panes (400-700) and the map page's
+     popups (1210) or the drawer paints underneath the map; modals sit at
+     2000 and stay above it. */
+  position: relative;
+  z-index: 1300;
   display: grid;
   grid-template-columns: auto 1fr auto;
   grid-template-areas: 'brand . user' 'nav nav nav';
@@ -92,13 +98,16 @@ body {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  /* Tighter than it looks like it needs to be: an admin has ten links here
+     (Районы … Сырые данные, Настройки) and at a 1440px window the roomier
+     spacing pushed the last two onto a second row. */
+  gap: 6px 8px;
 }
 
 .nav a {
   color: #cdd6e3;
   text-decoration: none;
-  padding: 6px 10px;
+  padding: 6px 7px;
   border-radius: 6px;
   white-space: nowrap;
 }
@@ -106,6 +115,12 @@ body {
 .nav a.router-link-active {
   color: #fff;
   background: rgba(255, 255, 255, 0.12);
+}
+
+/* Burger is mobile-only (see the max-width block below). Compound selector
+   so it outranks .icon-toggle's own display:flex regardless of rule order. */
+.icon-toggle.nav-toggle {
+  display: none;
 }
 
 /* Own column, split into two rows (see App.vue): identity (Telegram link +
@@ -139,7 +154,7 @@ body {
 }
 
 .role-badge {
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   padding: 2px 8px;
@@ -218,6 +233,58 @@ body {
 @media (max-width: 700px) {
   .telegram-link__label {
     display: none;
+  }
+}
+
+/* Phones and narrow windows: the nav becomes an overlay panel opened from
+   the burger instead of a second header row. On a 390x844 phone the stacked
+   links used to take ~230px - over a quarter of the screen - leaving the map
+   as a thin strip below the fold. */
+@media (max-width: 899px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'brand user';
+    align-items: center;
+    padding: 10px 16px;
+    gap: 8px;
+  }
+
+  .nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px 14px;
+    background: #14213d;
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35);
+    /* An admin has ten links here; on a short screen the panel scrolls
+       instead of running past the viewport. */
+    max-height: calc(100dvh - 82px);
+    overflow-y: auto;
+  }
+
+  .nav--open {
+    display: flex;
+  }
+
+  .nav a {
+    padding: 11px 12px;
+    font-size: 15px;
+  }
+
+  .icon-toggle.nav-toggle {
+    display: flex;
+  }
+
+  .brand {
+    font-size: 15px;
+  }
+
+  .user__identity {
+    font-size: 13px;
   }
 }
 
@@ -427,8 +494,8 @@ button {
 }
 
 .kpi-sublabel {
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: #64748b;
 }
 
 /* Shimmering placeholder for content still loading - drop onto any element

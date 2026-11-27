@@ -792,13 +792,13 @@ onBeforeUnmount(() => {
 }
 
 .reliability-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #667;
 }
 
 .reliability-sublabel {
-  font-size: 10px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: #64748b;
 }
 
 .modal-actions {
@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
 }
 
 .hint.small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .fuel-cell-age {

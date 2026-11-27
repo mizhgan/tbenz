@@ -83,6 +83,7 @@ const {
   heatmapCells,
   recoveryTrendBuckets,
   outagesProfile,
+  previousOutagesProfile,
   dataHealth,
   sectionErrors,
   loadRegions,
@@ -111,7 +112,7 @@ const {
   formatSignedMinutes,
   formatSignedCount,
   formatArrow,
-} = useReportSummary({ stations, previousStations });
+} = useReportSummary({ stations, previousStations, outagesProfile, previousOutagesProfile });
 
 // Show the loading veil only if a request is actually slow - a 150 ms flash
 // on an already-cached period reads as a glitch, not as feedback.
@@ -320,6 +321,9 @@ onMounted(async () => {
       <div class="card kpi">
         <div class="kpi-value">{{ summary.stationCount }}</div>
         <div class="kpi-label">Станций в отчёте</div>
+        <div v-if="dataHealth && dataHealth.stationsTotal !== summary.stationCount" class="kpi-sublabel">
+          из {{ dataHealth.stationsTotal }} в районе
+        </div>
       </div>
       <div class="card kpi">
         <div class="kpi-value">{{ summary.totalOutages }}</div>
@@ -331,6 +335,9 @@ onMounted(async () => {
       <div class="card kpi">
         <div class="kpi-value">{{ formatMinutes(summary.avgRecoveryMinutes) }}</div>
         <div class="kpi-label">Среднее время восстановления</div>
+        <div v-if="outagesProfile && outagesProfile.medianMinutes !== null" class="kpi-sublabel">
+          медиана {{ formatMinutes(outagesProfile.medianMinutes) }}
+        </div>
         <div v-if="recoveryDelta !== null" class="kpi-delta" :class="recoveryDelta <= 0 ? 'good' : 'bad'">
           {{ recoveryDelta > 0 ? '↑' : recoveryDelta < 0 ? '↓' : '=' }} {{ formatSignedMinutes(recoveryDelta) }} к пред. периоду
         </div>
@@ -634,7 +641,7 @@ onMounted(async () => {
 }
 
 .data-health {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 [data-theme='dark'] .data-health.stale {

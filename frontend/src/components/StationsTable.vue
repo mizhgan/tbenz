@@ -174,7 +174,7 @@ const sortedStations = computed(() => {
 }
 
 .station-link:disabled {
-  color: #94a3b8;
+  color: #64748b;
   cursor: default;
 }
 

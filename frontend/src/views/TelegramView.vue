@@ -220,7 +220,7 @@ onMounted(loadAll);
 }
 
 .sub-note {
-  font-size: 11px;
+  font-size: 12px;
   color: #64748b;
   margin-top: 2px;
 }
