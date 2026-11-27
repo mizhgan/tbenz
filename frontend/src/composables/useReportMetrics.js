@@ -102,10 +102,20 @@ export function useReportMetrics({
   // level counter by the time its requests settle was superseded and skips
   // applying its (now-stale) results entirely.
   let requestToken = 0;
+  // Superseded loads are aborted, not just ignored: the token below already
+  // prevented a slow older response from overwriting a newer one, but its
+  // ~12 requests still ran to completion on the server, and the controls stay
+  // clickable during a load (deliberately - see the loading veil), so a
+  // visitor stepping through periods could pile them up against the API rate
+  // limit for results nobody would ever see.
+  let inflightController = null;
 
   async function loadMetrics() {
     if (!selectedRegionId.value) return;
     const myToken = ++requestToken;
+    inflightController?.abort();
+    inflightController = new AbortController();
+    const signal = inflightController.signal;
     loading.value = true;
     errorMessage.value = '';
     onBeforeLoad?.();
@@ -131,27 +141,27 @@ export function useReportMetrics({
       dataHealthResult,
       previousTrendResult,
     ] = await Promise.allSettled([
-        metricsApi.trend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value }),
-        metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value }),
-        metricsApi.stations(regionId, { from, to }),
-        metricsApi.heatmap(regionId, { from, to }),
-        metricsApi.recoveryTrend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value }),
+        metricsApi.trend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value, signal }),
+        metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value, signal }),
+        metricsApi.stations(regionId, { from, to, signal }),
+        metricsApi.heatmap(regionId, { from, to, signal }),
+        metricsApi.recoveryTrend(regionId, { from, to, axisTo: axisToIso?.value ?? null, bucketHours: bucketHours.value, signal }),
         // Purely for the KPI cards' own "vs previous period" delta - a
         // failure here shouldn't surface as a visible page error for what's a
         // secondary, non-essential comparison; previousStations just stays
         // empty and the delta lines quietly don't render (see
         // useReportSummary.js's own null-guards).
-        metricsApi.stations(regionId, { from: prevFrom, to: prevTo }),
+        metricsApi.stations(regionId, { from: prevFrom, to: prevTo, signal }),
         // When outages start and how long they last - see
         // metricsService.getOutagesProfileUncached.
-        metricsApi.outagesProfile(regionId, { from, to }),
+        metricsApi.outagesProfile(regionId, { from, to, signal }),
         // Freshness/coverage of the underlying data - the one section that
         // doesn't describe the fuel situation but whether to trust it.
-        metricsApi.dataHealth(regionId, { from, to }),
-        metricsApi.trend(regionId, { from: prevFullFrom, to: prevFullTo, bucketHours: bucketHours.value }),
+        metricsApi.dataHealth(regionId, { from, to, signal }),
+        metricsApi.trend(regionId, { from: prevFullFrom, to: prevFullTo, bucketHours: bucketHours.value, signal }),
       ]);
 
-    if (myToken !== requestToken) return; // superseded by a newer call - discard
+    if (myToken !== requestToken) return; // superseded by a newer call (its requests were aborted) - discard
 
     if (trendResult.status === 'fulfilled') {
       trendBuckets.value = trendResult.value.buckets;

@@ -104,16 +104,22 @@ const dayTicks = computed(() => {
 // between successive calls. Same pattern as ReportsView.vue's loadMetrics
 // requestToken.
 let requestToken = 0;
+// Superseded ribbons are aborted as well as ignored (see the token below) -
+// five of these re-fetch together on every period switch, and the reports
+// page keeps its controls usable while loading.
+let inflightController = null;
 
 async function load() {
   const myToken = ++requestToken;
+  inflightController?.abort();
+  inflightController = new AbortController();
   loading.value = true;
   errorMessage.value = '';
   try {
     const from = props.from || new Date(Date.now() - LOOKBACK_DAYS * 24 * 3600 * 1000).toISOString();
     const params = { from, limit: 5000 };
     if (props.to) params.to = props.to;
-    const history = await stationsApi.history(props.stationId, params);
+    const history = await stationsApi.history(props.stationId, params, { signal: inflightController.signal });
     if (myToken !== requestToken) return; // superseded by a newer call - discard
     if (!history.length) {
       rows.value = [];

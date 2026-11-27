@@ -22,7 +22,8 @@ export const stationsApi = {
   list: (params) => http.get('/stations', { params }).then((r) => r.data),
   get: (id) => http.get(`/stations/${id}`).then((r) => r.data),
   update: (id, payload) => http.put(`/stations/${id}`, payload).then((r) => r.data),
-  history: (id, params) => http.get(`/stations/${id}/history`, { params }).then((r) => r.data),
+  history: (id, params, { signal } = {}) =>
+    http.get(`/stations/${id}/history`, { params, signal }).then((r) => r.data),
   forecast: (id, params) => http.get(`/stations/${id}/forecast`, { params }).then((r) => r.data),
   reliability: (id, params) => http.get(`/stations/${id}/reliability`, { params }).then((r) => r.data),
 };

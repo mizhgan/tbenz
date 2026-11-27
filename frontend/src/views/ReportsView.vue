@@ -274,12 +274,12 @@ onMounted(async () => {
       <div class="date-range">
         <div class="form-row">
           <label>С</label>
-          <input type="datetime-local" v-model="fromInput" :disabled="!regions.length" />
+          <input type="datetime-local" v-model.lazy="fromInput" :disabled="!regions.length" />
           <span class="date-echo">{{ formatRuDateTime(fromMs) }}</span>
         </div>
         <div class="form-row">
           <label>По</label>
-          <input type="datetime-local" v-model="toInput" :disabled="!regions.length" />
+          <input type="datetime-local" v-model.lazy="toInput" :disabled="!regions.length" />
           <span class="date-echo">{{ formatRuDateTime(toMs) }}</span>
         </div>
       </div>
