@@ -39,6 +39,8 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
   const previousStations = ref([]);
   const heatmapCells = ref([]);
   const recoveryTrendBuckets = ref([]);
+  const outagesProfile = ref(null);
+  const dataHealth = ref(null);
 
   const sectionErrors = ref({
     trend: '',
@@ -46,6 +48,8 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
     stations: '',
     heatmap: '',
     recoveryTrend: '',
+    outagesProfile: '',
+    dataHealth: '',
   });
 
   const selectedRegion = computed(() => regions.value.find((r) => r._id === selectedRegionId.value) || null);
@@ -96,8 +100,16 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
     const prevFrom = prevFromIso.value;
     const prevTo = prevToIso.value;
 
-    const [trendResult, forecastResult, stationsResult, heatmapResult, recoveryTrendResult, previousStationsResult] =
-      await Promise.allSettled([
+    const [
+      trendResult,
+      forecastResult,
+      stationsResult,
+      heatmapResult,
+      recoveryTrendResult,
+      previousStationsResult,
+      outagesProfileResult,
+      dataHealthResult,
+    ] = await Promise.allSettled([
         metricsApi.trend(regionId, { from, to, bucketHours: bucketHours.value }),
         metricsApi.trendForecast(regionId, { from, to, bucketHours: bucketHours.value }),
         metricsApi.stations(regionId, { from, to }),
@@ -109,6 +121,12 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
         // empty and the delta lines quietly don't render (see
         // useReportSummary.js's own null-guards).
         metricsApi.stations(regionId, { from: prevFrom, to: prevTo }),
+        // When outages start and how long they last - see
+        // metricsService.getOutagesProfileUncached.
+        metricsApi.outagesProfile(regionId, { from, to }),
+        // Freshness/coverage of the underlying data - the one section that
+        // doesn't describe the fuel situation but whether to trust it.
+        metricsApi.dataHealth(regionId, { from, to }),
       ]);
 
     if (myToken !== requestToken) return; // superseded by a newer call - discard
@@ -155,6 +173,22 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
 
     previousStations.value = previousStationsResult.status === 'fulfilled' ? previousStationsResult.value.stations : [];
 
+    if (outagesProfileResult.status === 'fulfilled') {
+      outagesProfile.value = outagesProfileResult.value;
+      sectionErrors.value.outagesProfile = '';
+    } else {
+      outagesProfile.value = null;
+      sectionErrors.value.outagesProfile = describeFailure(outagesProfileResult);
+    }
+
+    if (dataHealthResult.status === 'fulfilled') {
+      dataHealth.value = dataHealthResult.value;
+      sectionErrors.value.dataHealth = '';
+    } else {
+      dataHealth.value = null;
+      sectionErrors.value.dataHealth = describeFailure(dataHealthResult);
+    }
+
     loading.value = false;
   }
 
@@ -170,6 +204,8 @@ export function useReportMetrics({ fromIso, toIso, prevFromIso, prevToIso, bucke
     previousStations,
     heatmapCells,
     recoveryTrendBuckets,
+    outagesProfile,
+    dataHealth,
     sectionErrors,
     loadRegions,
     loadMetrics,

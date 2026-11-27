@@ -1144,6 +1144,153 @@ const getRecoveryTrend = memoizeAsync(getRecoveryTrendUncached, {
   keyFn: (regionId, opts) => rangeKey(regionId, opts),
 });
 
+// Duration buckets for the "Сколько длятся отключения" chart. Bound in
+// minutes, matching StationOutage.durationMinutes.
+const OUTAGE_DURATION_BUCKETS = [
+  { key: 'lt1h', label: 'до часа', maxMinutes: 60 },
+  { key: '1-3h', label: '1–3 ч', maxMinutes: 180 },
+  { key: '3-12h', label: '3–12 ч', maxMinutes: 720 },
+  { key: '12-24h', label: '12–24 ч', maxMinutes: 1440 },
+  { key: 'gt24h', label: 'больше суток', maxMinutes: Infinity },
+];
+
+function percentile(sorted, p) {
+  if (!sorted.length) return null;
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+/**
+ * When outages *start* (hour of day) and how long they last - the two
+ * questions the recovery-trend chart can't answer: it buckets by a fixed
+ * period, so it shows "how much recovery time this hour/day cost", not
+ * "when do stations actually drop" or how a typical outage is distributed.
+ *
+ * Built from StationOutage (one closed row per outage, written by ingest),
+ * not from raw snapshots - the exact streak boundaries the rest of the app
+ * uses, already precomputed.
+ */
+async function getOutagesProfileUncached(regionId, { from, to, tz = DEFAULT_TZ }) {
+  // `start` (not `end`) - an outage is attributed to the period it began in,
+  // so a long one isn't counted in two adjacent periods.
+  const match = { region: regionId, start: { $gte: from, $lte: to } };
+
+  const [hourRows, outages] = await Promise.all([
+    StationOutage.aggregate([
+      { $match: match },
+      { $group: { _id: { $hour: { date: '$start', timezone: tz } }, count: { $sum: 1 } } },
+    ]),
+    StationOutage.find(match, { durationMinutes: 1 }).lean(),
+  ]);
+
+  const byHourCounts = new Array(24).fill(0);
+  for (const row of hourRows) byHourCounts[row._id] = row.count;
+  const byHour = byHourCounts.map((count, hour) => ({ hour, count }));
+  const peakHour = byHour.reduce((best, entry) => (entry.count > best.count ? entry : best), byHour[0]);
+
+  const durations = outages.map((o) => o.durationMinutes).sort((a, b) => a - b);
+  const total = durations.length;
+  const sum = durations.reduce((acc, v) => acc + v, 0);
+
+  const durationBuckets = OUTAGE_DURATION_BUCKETS.map((bucket, i) => {
+    const min = i === 0 ? 0 : OUTAGE_DURATION_BUCKETS[i - 1].maxMinutes;
+    const count = durations.filter((d) => d >= min && d < bucket.maxMinutes).length;
+    return {
+      key: bucket.key,
+      label: bucket.label,
+      count,
+      sharePct: total > 0 ? (count / total) * 100 : null,
+    };
+  });
+
+  return {
+    total,
+    avgMinutes: total > 0 ? sum / total : null,
+    // The mean alone is misleadingly high for this data (a handful of
+    // multi-day outages drag it far past a typical one) - the median is what
+    // "a normal outage" actually looks like.
+    medianMinutes: percentile(durations, 0.5),
+    p90Minutes: percentile(durations, 0.9),
+    maxMinutes: total > 0 ? durations[total - 1] : null,
+    byHour,
+    peakHour: peakHour && peakHour.count > 0 ? peakHour : null,
+    durationBuckets,
+  };
+}
+
+const getOutagesProfile = memoizeAsync(getOutagesProfileUncached, {
+  ttlMs: METRICS_CACHE_TTL_MS,
+  keyFn: (regionId, opts) => rangeKey(regionId, opts),
+});
+
+/**
+ * Is the report's data actually current, and how much of it is missing -
+ * every percentage on the page silently assumes both. Cheap enough to
+ * re-check every minute (freshness goes stale on its own, without any new
+ * data arriving).
+ */
+async function getDataHealthUncached(regionId, { from, to }) {
+  const [last, stationCounts, stationsTotal, noDataCounts] = await Promise.all([
+    StationSnapshot.findOne({ region: regionId }, { polledAt: 1 }).sort({ polledAt: -1 }).lean(),
+    StationSnapshot.aggregate([
+      { $match: buildMatch(regionId, from, to) },
+      ...CORE_FUEL_UNWIND_STAGES,
+      {
+        $group: {
+          _id: '$station',
+          known: { $sum: { $cond: [{ $ne: ['$coreFuelStatuses.status', 'no_data'] }, 1, 0] } },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          stations: { $sum: 1 },
+          withoutData: { $sum: { $cond: [{ $eq: ['$known', 0] }, 1, 0] } },
+        },
+      },
+    ]),
+    Station.countDocuments({ regions: regionId }),
+    StationSnapshot.aggregate([
+      { $match: buildMatch(regionId, from, to) },
+      ...CORE_FUEL_UNWIND_STAGES,
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          noData: { $sum: { $cond: [{ $eq: ['$coreFuelStatuses.status', 'no_data'] }, 1, 0] } },
+        },
+      },
+    ]),
+  ]);
+
+  const counts = stationCounts[0] || { stations: 0, withoutData: 0 };
+  const readings = noDataCounts[0] || { total: 0, noData: 0 };
+  const ageMinutes = last ? (Date.now() - last.polledAt.getTime()) / 60000 : null;
+
+  return {
+    lastPolledAt: last ? last.polledAt : null,
+    ageMinutes,
+    // 30 minutes is two default poll intervals - past that the map/report is
+    // showing data the scheduler should already have replaced.
+    stale: ageMinutes === null || ageMinutes > 30,
+    stationsTotal,
+    stationsInPeriod: counts.stations,
+    stationsWithoutData: counts.withoutData,
+    noDataSharePct: readings.total > 0 ? (readings.noData / readings.total) * 100 : null,
+  };
+}
+
+// Deliberately short (not the usual 5 min): this endpoint exists to say
+// "your data is N minutes old", so caching it for as long as the data itself
+// takes to refresh would defeat the point.
+const getDataHealth = memoizeAsync(getDataHealthUncached, {
+  ttlMs: 60 * 1000,
+  keyFn: (regionId, opts) => rangeKey(regionId, opts),
+});
+
 module.exports = {
   getCurrentSnapshot,
   getAvailabilityTrend,
@@ -1153,6 +1300,8 @@ module.exports = {
   getSingleStationMetrics,
   getHeatmap,
   getHourlyVsTypical,
+  getOutagesProfile,
+  getDataHealth,
   getRecoveryTrend,
   computeOutages,
   // Shared with ingestService.js's incremental outage-tracking hook (see

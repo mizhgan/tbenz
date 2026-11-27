@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { formatMinutes, formatPct } from '../utils/colorScale';
 import AvailabilityRecoveryChart from '../components/AvailabilityRecoveryChart.vue';
 import AvailabilityHeatmap from '../components/AvailabilityHeatmap.vue';
@@ -8,6 +8,7 @@ import StationHighlightCards from '../components/StationHighlightCards.vue';
 import StationsTable from '../components/StationsTable.vue';
 import StationDetailModal from '../components/StationDetailModal.vue';
 import HourlyVsTypicalCard from '../components/HourlyVsTypicalCard.vue';
+import OutagesProfileCard from '../components/OutagesProfileCard.vue';
 import { useReportPeriod } from '../composables/useReportPeriod';
 import { useReportMetrics } from '../composables/useReportMetrics';
 import { useReportSummary } from '../composables/useReportSummary';
@@ -15,6 +16,17 @@ import { useStationDetail } from '../composables/useStationDetail';
 import { useReportCard } from '../composables/useReportCard';
 
 const route = useRoute();
+const router = useRouter();
+
+// Period in the URL, so a reloaded or forwarded link opens the same report
+// instead of silently resetting to the last 7 days.
+function parseQueryTime(value) {
+  if (typeof value !== 'string') return null;
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+const initialFromMs = parseQueryTime(route.query.from);
+const initialToMs = parseQueryTime(route.query.to);
 
 // The selected date range/preset/bucket size - see useReportPeriod.js.
 // onChange (a preset click or a manual datetime-local edit) re-fetches for
@@ -34,7 +46,7 @@ const {
   activePresetHours,
   setPreset,
   formatRuDateTime,
-} = useReportPeriod({ onChange: () => loadMetrics() });
+} = useReportPeriod({ onChange: () => loadMetrics(), initialFromMs, initialToMs });
 
 // Region list/selection and the actual metrics fetch for the period above -
 // see useReportMetrics.js. onBeforeLoad similarly forward-references
@@ -51,6 +63,8 @@ const {
   previousStations,
   heatmapCells,
   recoveryTrendBuckets,
+  outagesProfile,
+  dataHealth,
   sectionErrors,
   loadRegions,
   loadMetrics,
@@ -76,6 +90,20 @@ const {
   formatSignedCount,
   formatArrow,
 } = useReportSummary({ stations, previousStations });
+
+// Data-health strip: "how fresh and how complete is what we're showing".
+const dataHealthAge = computed(() => {
+  const minutes = dataHealth.value?.ageMinutes;
+  if (minutes === null || minutes === undefined) return null;
+  if (minutes < 60) return `${Math.max(0, Math.round(minutes))} мин`;
+  const hours = minutes / 60;
+  return hours < 48 ? `${hours.toFixed(1)} ч` : `${(hours / 24).toFixed(1)} дн`;
+});
+const stationsCovered = computed(() => {
+  const health = dataHealth.value;
+  if (!health) return null;
+  return Math.max(0, health.stationsInPeriod - health.stationsWithoutData);
+});
 
 const stationsSort = ref('best');
 // Reported live: the full ~100-row stations table used to always render
@@ -136,6 +164,17 @@ const {
 // see useStationDetail.js.
 const { detailStation, showDetailModal, detailLoadingId, detailError, openStationDetail, closeDetailModal } =
   useStationDetail();
+
+// Keep the address bar in step with the selected region/period. Only ever
+// user-driven state changes reach here (presets, date edits, region select),
+// never the periodic metric refresh, so this doesn't thrash history.
+watch([selectedRegionId, fromIso, toIso], () => {
+  if (!selectedRegionId.value) return;
+  const round = (iso) => new Date(Math.floor(new Date(iso).getTime() / 1000) * 1000).toISOString();
+  router.replace({
+    query: { ...route.query, region: selectedRegionId.value, from: round(fromIso.value), to: round(toIso.value) },
+  });
+});
 
 onMounted(async () => {
   await loadRegions();
@@ -212,6 +251,18 @@ onMounted(async () => {
     <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
     <p v-if="detailError" class="error-text">{{ detailError }}</p>
 
+    <div v-if="dataHealth" class="data-health" :class="{ stale: dataHealth.stale }">
+      <span class="data-health-dot" aria-hidden="true"></span>
+      <span v-if="dataHealth.stale">Данные не обновлялись {{ dataHealthAge }}</span>
+      <span v-else>Данные обновлены {{ dataHealthAge }} назад</span>
+      <span class="data-health-sep">·</span>
+      <span>данные за период по {{ stationsCovered }} из {{ dataHealth.stationsTotal }} станций</span>
+      <template v-if="dataHealth.stationsWithoutData > 0">
+        <span class="data-health-sep">·</span>
+        <span>{{ dataHealth.stationsWithoutData }} без данных</span>
+      </template>
+    </div>
+
     <div class="kpi-grid">
       <div class="card kpi">
         <div class="kpi-value">{{ formatPct(summary.overallAvailablePct) }}</div>
@@ -251,6 +302,8 @@ onMounted(async () => {
       :trend-error-message="sectionErrors.trend || sectionErrors.forecast"
       :recovery-error-message="sectionErrors.recoveryTrend"
     />
+
+    <OutagesProfileCard :profile="outagesProfile" :error-message="sectionErrors.outagesProfile" />
 
     <div class="two-col">
       <div class="card section">
@@ -358,6 +411,44 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.data-health {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #64748b;
+  margin-top: -8px;
+}
+
+.data-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  flex: 0 0 auto;
+}
+
+.data-health.stale {
+  color: #b45309;
+}
+
+.data-health.stale .data-health-dot {
+  background: #f59e0b;
+}
+
+.data-health-sep {
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .data-health {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .data-health.stale {
+  color: #fbbf24;
 }
 
 .page-header h1 {

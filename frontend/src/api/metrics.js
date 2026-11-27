@@ -13,6 +13,10 @@ export const metricsApi = {
     http
       .get(`/regions/${regionId}/metrics/hourly-vs-typical`, { params: { fuelType, days, tz } })
       .then((r) => r.data),
+  outagesProfile: (regionId, { from, to, tz } = {}) =>
+    http.get(`/regions/${regionId}/metrics/outages-profile`, { params: { from, to, tz } }).then((r) => r.data),
+  dataHealth: (regionId, { from, to } = {}) =>
+    http.get(`/regions/${regionId}/metrics/data-health`, { params: { from, to } }).then((r) => r.data),
   recoveryTrend: (regionId, { from, to, bucketHours } = {}) =>
     http
       .get(`/regions/${regionId}/metrics/recovery-trend`, { params: { from, to, bucketHours } })

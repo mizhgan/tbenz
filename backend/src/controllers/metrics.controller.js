@@ -80,6 +80,25 @@ const getHourlyVsTypical = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+const getOutagesProfile = asyncHandler(async (req, res) => {
+  const regionId = parseObjectIdParam(req, 'id');
+  const { from, to } = parseRange(req.query);
+  const tz = req.query.tz || undefined;
+  const result = await metricsService.getOutagesProfile(regionId, { from, to, tz });
+  res.set('Cache-Control', METRICS_MAX_AGE);
+  res.json({ from, to, ...result });
+});
+
+const getDataHealth = asyncHandler(async (req, res) => {
+  const regionId = parseObjectIdParam(req, 'id');
+  const { from, to } = parseRange(req.query);
+  const result = await metricsService.getDataHealth(regionId, { from, to });
+  // Short, matching the service's own 60s cache - this one is about how fresh
+  // the data is, so the usual 5 minutes would report a stale age as current.
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ from, to, ...result });
+});
+
 const getTrendForecast = asyncHandler(async (req, res) => {  const regionId = parseObjectIdParam(req, 'id');
   const { from, to } = parseRange(req.query);
   const bucketHours = parseBucketHours(req.query);
@@ -101,4 +120,13 @@ const getTrendForecast = asyncHandler(async (req, res) => {  const regionId = pa
   res.json({ from, to, bucketHours, ...result });
 });
 
-module.exports = { getTrend, getStations, getHeatmap, getHourlyVsTypical, getRecoveryTrend, getTrendForecast };
+module.exports = {
+  getTrend,
+  getStations,
+  getHeatmap,
+  getHourlyVsTypical,
+  getOutagesProfile,
+  getDataHealth,
+  getRecoveryTrend,
+  getTrendForecast,
+};

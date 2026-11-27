@@ -18,6 +18,8 @@ const {
   getStations,
   getHeatmap,
   getHourlyVsTypical,
+  getOutagesProfile,
+  getDataHealth,
   getRecoveryTrend,
   getTrendForecast,
 } = require('../controllers/metrics.controller');
@@ -38,6 +40,8 @@ router.get('/:id/metrics/trend', getTrend);
 router.get('/:id/metrics/stations', getStations);
 router.get('/:id/metrics/heatmap', getHeatmap);
 router.get('/:id/metrics/hourly-vs-typical', getHourlyVsTypical);
+router.get('/:id/metrics/outages-profile', getOutagesProfile);
+router.get('/:id/metrics/data-health', getDataHealth);
 router.get('/:id/metrics/recovery-trend', getRecoveryTrend);
 router.get('/:id/metrics/trend-forecast', getTrendForecast);
 

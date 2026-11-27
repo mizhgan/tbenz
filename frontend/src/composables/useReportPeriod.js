@@ -37,10 +37,14 @@ const PRESET_HOURS = [24, 24 * 7, 24 * 30, 24 * 90];
  * (ReportsView.vue passes its own loadMetrics), since re-fetching isn't this
  * composable's concern.
  */
-export function useReportPeriod({ onChange }) {
+export function useReportPeriod({ onChange, initialFromMs = null, initialToMs = null }) {
   const now = Date.now();
-  const fromMs = ref(now - 7 * 24 * 60 * 60 * 1000);
-  const toMs = ref(now);
+  // A period restored from the URL (a shared/reloaded report link) - only
+  // when it's a real, ordered range; anything else falls back to the usual
+  // last-7-days default rather than rendering an empty report.
+  const hasInitial = Number.isFinite(initialFromMs) && Number.isFinite(initialToMs) && initialToMs > initialFromMs;
+  const fromMs = ref(hasInitial ? initialFromMs : now - 7 * 24 * 60 * 60 * 1000);
+  const toMs = ref(hasInitial ? initialToMs : now);
   // Exposed as their own computed properties (not just local vars inside
   // loadMetrics) so the template can pass the page's actual selected period
   // down to StationHighlightCards' ribbons too - those used to always show a
