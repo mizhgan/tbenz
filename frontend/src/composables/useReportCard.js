@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { stationsApi } from '../api/regions';
+import { metricsApi } from '../api/metrics';
 import { computeStatusSegments, collapseIsolatedBlips } from '../utils/fuelStatus';
 import { renderRegionReportCard } from '../utils/regionReportCard';
 import { canCopyImageToClipboard } from '../utils/stationCard';
@@ -66,9 +67,17 @@ export function useReportCard({
         // is a pure Canvas layout function with no API access of its own (same
         // pattern generateCard() in StationDetailModal.vue already follows for
         // its own card's history). Only 3 stations, so 3 parallel fetches.
-        const historyResults = await Promise.allSettled(
-          topStationsBase.map((s) => stationsApi.history(s.stationId, { from: fromIso.value, to: toIso.value, limit: 5000 }))
-        );
+        //
+        // The hourly-vs-typical block rides along in the same batch - it's
+        // period-independent ("now"), so it can't come from the refs the rest
+        // of the card is built from; a failure here just drops that one
+        // section instead of failing the whole card.
+        const [hourlyResult, ...historyResults] = await Promise.allSettled([
+          selectedRegion.value?._id
+            ? metricsApi.hourlyVsTypical(selectedRegion.value._id, { fuelType: 'all' })
+            : Promise.reject(new Error('no region')),
+          ...topStationsBase.map((s) => stationsApi.history(s.stationId, { from: fromIso.value, to: toIso.value, limit: 5000 })),
+        ]);
         const topStations = topStationsBase.map((s, i) => {
           const result = historyResults[i];
           const history = result.status === 'fulfilled' ? result.value : [];
@@ -91,6 +100,7 @@ export function useReportCard({
           direction: forecastDirection.value,
           topStations,
           stationsLabel: stationsSort.value === 'best' ? 'Лучшие станции' : 'Худшие станции',
+          hourlyVsTypical: hourlyResult.status === 'fulfilled' ? hourlyResult.value : null,
         });
         if (cardUrl.value) URL.revokeObjectURL(cardUrl.value);
         cardBlob = blob;

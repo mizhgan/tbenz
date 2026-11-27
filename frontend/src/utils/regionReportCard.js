@@ -255,6 +255,123 @@ function drawRecoveryBars(ctx, buckets, x, y, width, height, draw) {
   drawBucketAxisLabels(ctx, buckets, tickLabels, xAt, step, y + height + 20, x, width, axisFont);
 }
 
+/**
+ * Compact "now vs a normal day at this hour" block for the share card: the
+ * same three series the on-page chart draws (7-day average, its min-max
+ * corridor, today so far, plus the same-weekday baseline that the headline
+ * text quotes), redrawn in plain Canvas 2D on the card's own light palette.
+ */
+function drawHourlyVsTypical(ctx, hourly, x, y, width, height, draw) {
+  const { series } = hourly;
+  // A small left gutter for the y-axis, so a standalone image still says what
+  // the lines' height means instead of only its shape.
+  const gutter = 42;
+  const plotX = x + gutter;
+  const plotWidth = width - gutter;
+  const toY = (pct) => y + height - (Math.max(0, Math.min(100, pct)) / 100) * height;
+  const xAt = (hour) => plotX + (hour / 23) * plotWidth;
+
+  if (draw) {
+    // 0/50/100 guide lines plus their own labels, kept faint so the series
+    // read first.
+    ctx.font = '14px -apple-system, "Segoe UI", Roboto, sans-serif';
+    for (const pct of [0, 50, 100]) {
+      ctx.strokeStyle = '#eef2f6';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotX, toY(pct));
+      ctx.lineTo(plotX + plotWidth, toY(pct));
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      const label = `${pct}%`;
+      const labelWidth = ctx.measureText(label).width;
+      ctx.fillText(label, plotX - labelWidth - 8, toY(pct) + 5);
+    }
+
+    // Min-max corridor of the previous days.
+    const points = [];
+    for (let hour = 0; hour < 24; hour += 1) {
+      if (series.min[hour] !== null && series.max[hour] !== null) {
+        points.push({ hour, min: series.min[hour], max: series.max[hour] });
+      }
+    }
+    if (points.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(xAt(points[0].hour), toY(points[0].max));
+      for (const p of points) ctx.lineTo(xAt(p.hour), toY(p.max));
+      for (let i = points.length - 1; i >= 0; i--) ctx.lineTo(xAt(points[i].hour), toY(points[i].min));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(107, 114, 128, 0.18)';
+      ctx.fill();
+    }
+  }
+
+  const drawSeries = (values, { color, lineWidth, dash, dots }) => {
+    if (!draw) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.setLineDash(dash || []);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let started = false;
+    for (let hour = 0; hour < 24; hour += 1) {
+      const value = values[hour];
+      if (value === null || value === undefined) {
+        started = false;
+        continue;
+      }
+      if (started) ctx.lineTo(xAt(hour), toY(value));
+      else {
+        ctx.moveTo(xAt(hour), toY(value));
+        started = true;
+      }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (dots) {
+      for (let hour = 0; hour < 24; hour += 1) {
+        const value = values[hour];
+        if (value === null || value === undefined) continue;
+        ctx.beginPath();
+        ctx.arc(xAt(hour), toY(value), 3, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    }
+  };
+
+  drawSeries(series.typical, { color: '#9ca3af', lineWidth: 2, dash: [6, 4] });
+  if (hourly.weekday.days >= 2) {
+    drawSeries(series.weekday, { color: '#8b5cf6', lineWidth: 2, dash: [2, 3] });
+  }
+  drawSeries(series.today, { color: '#2563eb', lineWidth: 3, dots: true });
+
+  if (draw && hourly.now) {
+    const nowX = xAt(hourly.now.hour);
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(nowX, y);
+    ctx.lineTo(nowX, y + height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (draw) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '14px -apple-system, "Segoe UI", Roboto, sans-serif';
+    for (let hour = 0; hour < 24; hour += 3) {
+      const label = `${String(hour).padStart(2, '0')}:00`;
+      const labelWidth = ctx.measureText(label).width;
+      const cx = Math.min(Math.max(xAt(hour) - labelWidth / 2, plotX), plotX + plotWidth - labelWidth);
+      ctx.fillText(label, cx, y + height + 20);
+    }
+  }
+}
+
 // Runs the full layout against `ctx`; when `draw` is false, drawing calls
 // are skipped (measureText still runs) so the same function can measure
 // content height first, then draw for real on a canvas of that height -
@@ -263,7 +380,7 @@ function drawRecoveryBars(ctx, buckets, x, y, width, height, draw) {
 // empty space below a fixed height).
 function layoutCard(
   ctx,
-  { region, from, to, summary, trendBuckets, recoveryTrendBuckets, direction, topStations, stationsLabel },
+  { region, from, to, summary, trendBuckets, recoveryTrendBuckets, direction, topStations, stationsLabel, hourlyVsTypical },
   draw
 ) {
   const contentWidth = WIDTH - PADDING * 2;
@@ -350,6 +467,71 @@ function layoutCard(
     });
   }
   y += kpiHeight + 48;
+
+  // "Сейчас по сравнению с обычным" - independent of the selected period
+  // (see HourlyVsTypicalCard.vue's own doc comment on why), but it is the one
+  // number a reader of a shared card is most likely to act on right away, so
+  // it sits right under the KPI tiles rather than after the period sections.
+  if (hourlyVsTypical && hourlyVsTypical.now) {
+    const hv = hourlyVsTypical;
+    const title = 'Сейчас по сравнению с обычным';
+    if (draw) {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '600 28px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(title, PADDING, y);
+      const titleWidth = ctx.measureText(title).width;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '20px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(' (АИ-92, АИ-95)', PADDING + titleWidth, y);
+    }
+    y += 42;
+
+    if (draw) {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 38px -apple-system, "Segoe UI", Roboto, sans-serif';
+      const valueText = formatPct(hv.now.pct, 1);
+      ctx.fillText(valueText, PADDING, y);
+      const valueWidth = ctx.measureText(valueText).width;
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(`сейчас, ${String(hv.now.hour).padStart(2, '0')}:00`, PADDING + valueWidth + 12, y);
+
+      if (hv.typical.delta !== null) {
+        const up = hv.typical.delta >= 0;
+        const deltaText = `${up ? '↑' : '↓'} ${Math.abs(hv.typical.delta).toFixed(1)} п.п. к обычному`;
+        ctx.fillStyle = up ? '#16a34a' : '#dc2626';
+        ctx.font = '600 22px -apple-system, "Segoe UI", Roboto, sans-serif';
+        const deltaWidth = ctx.measureText(deltaText).width;
+        ctx.fillText(deltaText, PADDING + contentWidth - deltaWidth, y);
+      }
+    }
+    y += 32;
+
+    if (draw) {
+      const parts = [];
+      if (hv.typical.availablePct !== null) {
+        let typicalText = `Обычно ${formatPct(hv.typical.availablePct)}`;
+        if (hv.typical.minPct !== null && hv.typical.maxPct !== null) {
+          typicalText += ` (за 7 дней ${formatPct(hv.typical.minPct)}–${formatPct(hv.typical.maxPct)})`;
+        }
+        parts.push(typicalText);
+      }
+      if (hv.weekday.availablePct !== null && hv.weekday.days >= 2) {
+        parts.push(`по ${hv.weekday.name}м обычно ${formatPct(hv.weekday.availablePct)}`);
+      }
+      ctx.fillStyle = '#64748b';
+      ctx.font = '18px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(parts.join(' · '), PADDING, y);
+    }
+    y += 30;
+
+    const hourlyHeight = 120;
+    drawHourlyVsTypical(ctx, hv, PADDING, y, contentWidth, hourlyHeight, draw);
+    // Its own hour-label row sits 20px under the chart's baseline (see
+    // drawHourlyVsTypical), so the gap below has to clear that row too.
+    y += hourlyHeight + 68;
+  }
 
   // Trend section: title + direction badge + sparkline + start-vs-end delta.
   // Same "(АИ-92, АИ-95)" qualifier ReportsView.vue's own on-page heading
@@ -600,6 +782,7 @@ export function renderRegionReportCard({
   direction,
   topStations,
   stationsLabel,
+  hourlyVsTypical,
 }) {
   const payload = {
     region,
@@ -611,6 +794,7 @@ export function renderRegionReportCard({
     direction,
     topStations: topStations || [],
     stationsLabel,
+    hourlyVsTypical: hourlyVsTypical || null,
   };
   return renderCard(layoutCard, payload, { width: WIDTH });
 }

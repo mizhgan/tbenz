@@ -39,6 +39,11 @@ const current = computed(() => data.value?.now ?? null);
 const typical = computed(() => data.value?.typical ?? null);
 const weekday = computed(() => data.value?.weekday ?? null);
 
+const weekdayLegendLabel = computed(() => {
+  const w = weekday.value;
+  return w && w.days >= 2 ? `По ${w.name}м` : '';
+});
+
 const delta = computed(() => typical.value?.delta ?? null);
 const deltaClass = computed(() => {
   if (delta.value === null) return '';
@@ -102,6 +107,9 @@ function renderChart() {
   const typicalColor = dark ? '#94a3b8' : '#9ca3af';
   const bandColor = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(107, 114, 128, 0.14)';
   const todayColor = dark ? '#60a5fa' : '#2563eb';
+  const weekdayColor = dark ? '#c4b5fd' : '#8b5cf6';
+  const hasWeekday = payload.weekday.days >= 2 && series.weekday.some((v) => v != null);
+  const weekdayLabel = weekdayLegendLabel.value;
   const pointBorder = dark ? '#0f172a' : '#ffffff';
   const labels = series.hours.map(hoursLabel);
   const nowIndex = payload.now ? series.hours.indexOf(payload.now.hour) : -1;
@@ -113,6 +121,7 @@ function renderChart() {
       labels,
       datasets: [
         {
+          id: 'max',
           label: 'Максимум за 7 дней',
           data: series.max,
           borderWidth: 0,
@@ -123,6 +132,7 @@ function renderChart() {
           backgroundColor: 'transparent',
         },
         {
+          id: 'min',
           label: 'Минимум за 7 дней',
           data: series.min,
           borderWidth: 0,
@@ -133,6 +143,7 @@ function renderChart() {
           backgroundColor: bandColor,
         },
         {
+          id: 'typical',
           label: 'Обычно',
           data: series.typical,
           borderColor: typicalColor,
@@ -143,7 +154,29 @@ function renderChart() {
           fill: false,
           tension: 0.3,
         },
+        // Only when there are at least two prior same-weekday days to
+        // average - the on-page text already says "по пятницам обычно 79%",
+        // so the curve behind that number belongs on the chart too (one
+        // weekday's own sample over a 7-day window is just that day, which
+        // the 7-day average already covers).
+        ...(hasWeekday
+          ? [
+              {
+                id: 'weekday',
+                label: weekdayLabel,
+                data: series.weekday,
+                borderColor: weekdayColor,
+                borderWidth: 2,
+                borderDash: [2, 3],
+                pointRadius: 0,
+                pointHitRadius: 0,
+                fill: false,
+                tension: 0.3,
+              },
+            ]
+          : []),
         {
+          id: 'today',
           label: 'Сегодня',
           data: series.today,
           borderColor: todayColor,
@@ -170,13 +203,10 @@ function renderChart() {
           callbacks: {
             title: (items) => (items.length ? items[0].label : ''),
             label: (item) => {
-              const hour = series.hours[item.dataIndex];
-              if (item.datasetIndex === 3) {
-                return item.raw === null ? null : `Сегодня: ${formatPct(item.raw, 1)}`;
-              }
-              if (item.datasetIndex === 2) {
-                return item.raw === null ? null : `Обычно: ${formatPct(item.raw, 1)}`;
-              }
+              if (item.raw === null) return null;
+              if (item.dataset.id === 'today') return `Сегодня: ${formatPct(item.raw, 1)}`;
+              if (item.dataset.id === 'typical') return `Обычно: ${formatPct(item.raw, 1)}`;
+              if (item.dataset.id === 'weekday') return `${weekdayLabel}: ${formatPct(item.raw, 1)}`;
               return null;
             },
             afterBody: (items) => {
@@ -185,9 +215,7 @@ function renderChart() {
               const lines = [];
               const min = series.min[hour];
               const max = series.max[hour];
-              const day = series.weekday[hour];
               if (min !== null && max !== null) lines.push(`Разброс 7 дней: ${formatPct(min, 0)}–${formatPct(max, 0)}`);
-              if (day !== null && data.value.weekday.days >= 2) lines.push(`По ${data.value.weekday.name}м обычно: ${formatPct(day, 0)}`);
               return lines;
             },
           },
@@ -316,6 +344,7 @@ onBeforeUnmount(() => {
       <div class="chart-legend">
         <span class="legend-item"><i class="swatch today"></i>Сегодня</span>
         <span class="legend-item"><i class="swatch typical"></i>Обычно (7 дней)</span>
+        <span v-if="weekdayLegendLabel" class="legend-item"><i class="swatch weekday"></i>{{ weekdayLegendLabel }}</span>
         <span class="legend-item"><i class="swatch band"></i>Разброс прошлых дней</span>
       </div>
     </template>
@@ -453,6 +482,15 @@ onBeforeUnmount(() => {
 .swatch.typical {
   background: #9ca3af;
   height: 2px;
+}
+
+.swatch.weekday {
+  background: #8b5cf6;
+  height: 2px;
+}
+
+[data-theme='dark'] .swatch.weekday {
+  background: #c4b5fd;
 }
 
 .swatch.band {
