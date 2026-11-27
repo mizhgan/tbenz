@@ -41,15 +41,19 @@ async function main() {
   app.use(express.json({ limit: '2mb' }));
   app.use(morgan('tiny'));
 
-  // General abuse guard for the whole public API - generous enough for the
-  // map's live-mode polling (see MapView.vue) plus normal browsing; the
-  // stricter per-route login limiter (auth.routes.js) is what actually
-  // matters for brute-force protection.
+  // General abuse guard for the whole public API. The reports page fetches
+  // ~12 metric endpoints per period switch (trend + its previous-period
+  // overlay, forecast, stations for two periods, heatmap, recovery trend,
+  // outages profile, data health, ...), so a visitor clicking through the
+  // period presets legitimately blows past a 120/min budget within a few
+  // switches (confirmed live: 429s while testing the presets). 300 still
+  // leaves the login route's own stricter limiter (auth.routes.js) as the
+  // real brute-force guard.
   app.use(
     '/api',
     rateLimit({
       windowMs: 60 * 1000,
-      max: 120,
+      max: 300,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Слишком много запросов, попробуйте позже' },

@@ -23,6 +23,9 @@ const props = defineProps({
   // Same span, immediately before the selected one - drawn as an optional
   // dashed overlay (see showPrevious below).
   previousTrendBuckets: { type: Array, default: () => [] },
+  // Shown under the trend chart when the period hasn't finished yet, so the
+  // final (partial) point isn't read as a real drop.
+  incompleteNote: { type: String, default: '' },
   recoveryBuckets: { type: Array, default: () => [] },
   bucketHours: { type: Number, default: 24 },
   direction: { type: String, default: 'unknown' },
@@ -397,6 +400,9 @@ onBeforeUnmount(() => {
         <canvas ref="trendCanvasRef"></canvas>
       </div>
     </div>
+    <p v-if="incompleteNote && trendBuckets.length > 1" class="hint small incomplete-note">
+      {{ incompleteNote }}
+    </p>
 
     <div class="combo-divider"></div>
 
@@ -466,12 +472,22 @@ onBeforeUnmount(() => {
   margin: 0 0 4px;
 }
 
+.incomplete-note {
+  margin: 6px 0 0;
+  font-style: italic;
+}
+
 .combo-divider {
   border-top: 1px solid #e5e7eb;
   margin: 20px 0 16px;
 }
 
-[data-theme='dark'] .combo-divider {
+[data-theme='dark'] .incomplete-note {
+  margin: 6px 0 0;
+  font-style: italic;
+}
+
+.combo-divider {
   border-top-color: #334155;
 }
 

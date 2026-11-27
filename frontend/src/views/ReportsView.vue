@@ -14,6 +14,7 @@ import { useReportMetrics } from '../composables/useReportMetrics';
 import { useReportSummary } from '../composables/useReportSummary';
 import { useStationDetail } from '../composables/useStationDetail';
 import { useReportCard } from '../composables/useReportCard';
+import { PERIOD_GROUPS } from '../utils/reportPeriods';
 
 const route = useRoute();
 const router = useRouter();
@@ -27,6 +28,10 @@ function parseQueryTime(value) {
 }
 const initialFromMs = parseQueryTime(route.query.from);
 const initialToMs = parseQueryTime(route.query.to);
+// A preset link ("Сегодня", "Последние 7 дней") is meant to stay relative,
+// so it stores its key and is re-resolved on every open; a custom range
+// stores exact timestamps and stays pinned.
+const initialPresetKey = typeof route.query.period === 'string' ? route.query.period : null;
 
 // The selected date range/preset/bucket size - see useReportPeriod.js.
 // onChange (a preset click or a manual datetime-local edit) re-fetches for
@@ -43,10 +48,20 @@ const {
   bucketHours,
   fromInput,
   toInput,
-  activePresetHours,
+  presetKey,
+  incompleteNote,
   setPreset,
   formatRuDateTime,
-} = useReportPeriod({ onChange: () => loadMetrics(), initialFromMs, initialToMs });
+} = useReportPeriod({
+  onChange: () => loadMetrics(),
+  initialPresetKey,
+  initialFromMs,
+  initialToMs,
+});
+
+function onPresetSelect(event) {
+  if (event.target.value) setPreset(event.target.value);
+}
 
 // Region list/selection and the actual metrics fetch for the period above -
 // see useReportMetrics.js. onBeforeLoad similarly forward-references
@@ -169,12 +184,13 @@ const { detailStation, showDetailModal, detailLoadingId, detailError, openStatio
 // Keep the address bar in step with the selected region/period. Only ever
 // user-driven state changes reach here (presets, date edits, region select),
 // never the periodic metric refresh, so this doesn't thrash history.
-watch([selectedRegionId, fromIso, toIso], () => {
+watch([selectedRegionId, fromIso, toIso, presetKey], () => {
   if (!selectedRegionId.value) return;
   const round = (iso) => new Date(Math.floor(new Date(iso).getTime() / 1000) * 1000).toISOString();
-  router.replace({
-    query: { ...route.query, region: selectedRegionId.value, from: round(fromIso.value), to: round(toIso.value) },
-  });
+  const query = { ...route.query, region: selectedRegionId.value, from: round(fromIso.value), to: round(toIso.value) };
+  if (presetKey.value) query.period = presetKey.value;
+  else delete query.period;
+  router.replace({ query });
 });
 
 onMounted(async () => {
@@ -198,55 +214,54 @@ onMounted(async () => {
         <div v-else class="skeleton skeleton-select" aria-hidden="true"></div>
       </div>
 
-      <div class="form-row">
-        <label>С</label>
-        <input type="datetime-local" v-model="fromInput" :disabled="!regions.length" />
-        <span class="date-echo">{{ formatRuDateTime(fromMs) }}</span>
-      </div>
-      <div class="form-row">
-        <label>По</label>
-        <input type="datetime-local" v-model="toInput" :disabled="!regions.length" />
-        <span class="date-echo">{{ formatRuDateTime(toMs) }}</span>
+
+      <div class="quick-presets">
+        <button
+          class="btn secondary"
+          :class="{ active: presetKey === 'today' }"
+          :disabled="!regions.length"
+          @click="setPreset('today')"
+        >
+          Сегодня
+        </button>
+        <button
+          class="btn secondary"
+          :class="{ active: presetKey === 'yesterday' }"
+          :disabled="!regions.length"
+          @click="setPreset('yesterday')"
+        >
+          Вчера
+        </button>
       </div>
 
-      <div class="presets">
-        <button
-          class="btn secondary"
-          :class="{ active: activePresetHours === 24 }"
-          :disabled="!regions.length"
-          @click="setPreset(24)"
-        >
-          24ч
-        </button>
-        <button
-          class="btn secondary"
-          :class="{ active: activePresetHours === 24 * 7 }"
-          :disabled="!regions.length"
-          @click="setPreset(24 * 7)"
-        >
-          7д
-        </button>
-        <button
-          class="btn secondary"
-          :class="{ active: activePresetHours === 24 * 30 }"
-          :disabled="!regions.length"
-          @click="setPreset(24 * 30)"
-        >
-          30д
-        </button>
-        <button
-          class="btn secondary"
-          :class="{ active: activePresetHours === 24 * 90 }"
-          :disabled="!regions.length"
-          @click="setPreset(24 * 90)"
-        >
-          90д
-        </button>
+      <div class="form-row period-select">
+        <label>Период</label>
+        <select :disabled="!regions.length" :value="presetKey || ''" @change="onPresetSelect">
+          <option value="" disabled>Свой период</option>
+          <optgroup v-for="group in PERIOD_GROUPS" :key="group.label" :label="group.label">
+            <option v-for="option in group.options" :key="option.key" :value="option.key">
+              {{ option.label }}
+            </option>
+          </optgroup>
+        </select>
       </div>
 
       <button class="btn" :disabled="loading" @click="loadMetrics">
         {{ loading ? 'Загрузка...' : 'Обновить' }}
       </button>
+
+      <div class="date-range">
+        <div class="form-row">
+          <label>С</label>
+          <input type="datetime-local" v-model="fromInput" :disabled="!regions.length" />
+          <span class="date-echo">{{ formatRuDateTime(fromMs) }}</span>
+        </div>
+        <div class="form-row">
+          <label>По</label>
+          <input type="datetime-local" v-model="toInput" :disabled="!regions.length" />
+          <span class="date-echo">{{ formatRuDateTime(toMs) }}</span>
+        </div>
+      </div>
     </div>
 
     <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
@@ -298,6 +313,7 @@ onMounted(async () => {
     <AvailabilityRecoveryChart
       :trend-buckets="trendBuckets"
       :previous-trend-buckets="previousTrendBuckets"
+      :incomplete-note="incompleteNote"
       :recovery-buckets="recoveryTrendBuckets"
       :bucket-hours="bucketHours"
       :direction="forecastDirection"
@@ -475,6 +491,35 @@ onMounted(async () => {
 .presets {
   display: flex;
   gap: 6px;
+}
+
+.quick-presets {
+  display: flex;
+  gap: 6px;
+}
+
+.quick-presets .btn.active {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+[data-theme='dark'] .quick-presets .btn.active {
+  background: #1e3a8a;
+  color: #bfdbfe;
+}
+
+.date-range {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.period-select select {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #ccd2d9;
+  min-width: 190px;
 }
 
 /* Same active-state look as .sort-toggle .btn.active below - one visual
