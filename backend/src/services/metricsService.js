@@ -988,11 +988,12 @@ async function getHourlyVsTypicalUncached(regionId, { days = HOURLY_TYPICAL_DAYS
 }
 
 // `now` is deliberately left out of the key: it changes on every request, so
-// including it would make this cache never hit at all. The 5-minute TTL is
-// what bounds how stale the "current" hour can be, exactly like every other
-// metric here.
+// including it would make this cache never hit at all. A short TTL (not the
+// usual 5 minutes) because this is the one "what is happening right now"
+// card on the page - pressing "Обновить" within five minutes used to return
+// the pre-refresh payload, which reads as the refresh not working.
 const getHourlyVsTypicalAllScopes = memoizeAsync(getHourlyVsTypicalUncached, {
-  ttlMs: METRICS_CACHE_TTL_MS,
+  ttlMs: 60 * 1000,
   keyFn: (regionId, { days, tz } = {}) => JSON.stringify([String(regionId), days, tz]),
 });
 

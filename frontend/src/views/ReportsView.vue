@@ -82,6 +82,7 @@ const {
   previousStations,
   heatmapCells,
   recoveryTrendBuckets,
+  refreshTick,
   outagesProfile,
   previousOutagesProfile,
   dataHealth,
@@ -344,7 +345,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <HourlyVsTypicalCard :region-id="selectedRegionId" />
+    <HourlyVsTypicalCard :region-id="selectedRegionId" :refresh-key="refreshTick" />
 
     <AvailabilityRecoveryChart
       :trend-buckets="trendBuckets"

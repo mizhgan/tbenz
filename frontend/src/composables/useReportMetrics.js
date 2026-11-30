@@ -55,6 +55,11 @@ export function useReportMetrics({
   const previousStations = ref([]);
   const heatmapCells = ref([]);
   const recoveryTrendBuckets = ref([]);
+  // Bumped on every loadMetrics run - the reports page's own refresh signal
+  // for cards that fetch independently of the shared metric batch (the
+  // "Сейчас по сравнению с обычным" card keeps its own request because it
+  // isn't scoped to the selected period at all).
+  const refreshTick = ref(0);
   const outagesProfile = ref(null);
   // Same profile for the comparison period - the KPI's "отключений за
   // период" reads its total from here rather than summing per-station
@@ -118,6 +123,7 @@ export function useReportMetrics({
   async function loadMetrics() {
     if (!selectedRegionId.value) return;
     const myToken = ++requestToken;
+    refreshTick.value += 1;
     inflightController?.abort();
     inflightController = new AbortController();
     const signal = inflightController.signal;
@@ -250,6 +256,7 @@ export function useReportMetrics({
     previousStations,
     heatmapCells,
     recoveryTrendBuckets,
+    refreshTick,
     outagesProfile,
     previousOutagesProfile,
     dataHealth,

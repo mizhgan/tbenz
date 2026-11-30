@@ -16,6 +16,11 @@ import { formatPct } from '../utils/colorScale';
  */
 const props = defineProps({
   regionId: { type: String, default: '' },
+  // Incremented by the page on every refresh/period change - this card has
+  // its own request (it isn't scoped to the selected period), so it can't
+  // ride along with the shared metric batch and would otherwise stay frozen
+  // until a full page reload.
+  refreshKey: { type: Number, default: 0 },
 });
 
 const FUEL_OPTIONS = [
@@ -238,8 +243,16 @@ function renderChart() {
   });
 }
 
-async function load() {
+// "regionId:refreshKey" of the last request - on first paint the mount load
+// and the page's own first refresh tick both fire, which used to mean two
+// identical requests.
+let lastLoadKey = null;
+
+async function load({ force = false } = {}) {
   if (!props.regionId) return;
+  const loadKey = `${props.regionId}:${props.refreshKey}:${fuelType.value}`;
+  if (!force && loadKey === lastLoadKey) return;
+  lastLoadKey = loadKey;
   const token = ++requestToken;
   loading.value = true;
   errorMessage.value = '';
@@ -266,17 +279,34 @@ async function load() {
 function setFuel(key) {
   if (fuelType.value === key) return;
   fuelType.value = key;
-  load();
+  load({ force: true });
 }
 
-watch(() => props.regionId, load);
+// One load per tick even when both a region change and the page's refresh
+// fire together (changing region does both).
+let pendingLoad = null;
+function scheduleLoad() {
+  if (pendingLoad) return;
+  pendingLoad = Promise.resolve().then(() => {
+    pendingLoad = null;
+    load();
+  });
+}
+watch(() => [props.regionId, props.refreshKey], scheduleLoad);
 
 // Chart.js paints onto a canvas, so it can't inherit either the card's CSS or
 // its themes - a theme flip has to redraw with the other palette.
 let themeObserver = null;
 
 onMounted(() => {
-  load();
+  // The page's own mount refresh bumps refreshKey immediately after this
+  // component mounts, so a direct load() here would always be a second,
+  // identical request. Wait one macrotask: by then the watcher above has
+  // already started a load, and this only fires as a fallback if nothing
+  // did (e.g. the parent never triggered a refresh).
+  setTimeout(() => {
+    if (!lastLoadKey) scheduleLoad();
+  }, 0);
   themeObserver = new MutationObserver(() => {
     if (data.value) renderChart();
   });
