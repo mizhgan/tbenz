@@ -44,9 +44,30 @@ const current = computed(() => data.value?.now ?? null);
 const typical = computed(() => data.value?.typical ?? null);
 const weekday = computed(() => data.value?.weekday ?? null);
 
+// Dative plural for the legend ("по пятницам", not "по пятницам" built by
+// suffix - the consonant-ending weekdays would come out as
+// "по понедельникм"). Indexed by the nominative the backend sends.
+const WEEKDAY_PLURALS = {
+  понедельник: 'понедельникам',
+  вторник: 'вторникам',
+  среда: 'средам',
+  четверг: 'четвергам',
+  пятница: 'пятницам',
+  суббота: 'субботам',
+  воскресенье: 'воскресеньям',
+};
+
+function weekdayPlural(name) {
+  return WEEKDAY_PLURALS[name] || `${name}м`;
+}
+
+// "4 нед." spells out the window: the corridor and the dashed average come
+// from the last 7 days, while this line averages the last four occurrences
+// of the same weekday - so it can legitimately sit outside the corridor
+// (three of those four Fridays are older than the band's own window).
 const weekdayLegendLabel = computed(() => {
   const w = weekday.value;
-  return w && w.days >= 2 ? `По ${w.name}м` : '';
+  return w && w.days >= 2 ? `По ${weekdayPlural(w.name)} (${w.days} нед.)` : '';
 });
 
 const delta = computed(() => typical.value?.delta ?? null);
@@ -361,7 +382,7 @@ onBeforeUnmount(() => {
               </template>
             </template>
             <template v-if="weekday.availablePct !== null && weekday.days >= 2">
-              · по {{ weekday.name }}м обычно {{ formatPct(weekday.availablePct, 0) }}
+              · по {{ weekdayPlural(weekday.name) }} обычно {{ formatPct(weekday.availablePct, 0) }}
             </template>
           </div>
         </div>
@@ -374,7 +395,13 @@ onBeforeUnmount(() => {
       <div class="chart-legend">
         <span class="legend-item"><i class="swatch today"></i>Сегодня</span>
         <span class="legend-item"><i class="swatch typical"></i>Обычно (7 дней)</span>
-        <span v-if="weekdayLegendLabel" class="legend-item"><i class="swatch weekday"></i>{{ weekdayLegendLabel }}</span>
+        <span
+          v-if="weekdayLegendLabel"
+          class="legend-item"
+          title="Среднее по прошлым дням того же дня недели — окно шире, чем у коридора (7 дней), поэтому линия может выходить за него"
+        >
+          <i class="swatch weekday"></i>{{ weekdayLegendLabel }}
+        </span>
         <span class="legend-item"><i class="swatch band"></i>Разброс прошлых дней</span>
       </div>
     </template>
